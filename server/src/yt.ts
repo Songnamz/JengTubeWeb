@@ -257,7 +257,7 @@ export async function moreRelated(token: string): Promise<Page> {
 
 // ---------------------------------------------------------------------------
 // Streams. ANDROID_VR and IOS answer with plain URLs (no signature to solve and
-// no PoToken), bound to this server's IP, so they're played through /api/vp.
+// no PoToken), bound to this server's IP, so they're played through /v1/vp.
 // ---------------------------------------------------------------------------
 
 export interface StreamFormat {

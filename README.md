@@ -61,7 +61,7 @@ Tokens stay in the browser. The server never sees them.
 
 ```sh
 cd server && npm install && npm run dev     # API on :8093
-cd web && npm install && npm run dev        # Vite on :5173, forwards /api to :8093
+cd web && npm install && npm run dev        # Vite on :5173, forwards /v1 to :8093
 ```
 
 `npm run build` in each folder makes a production build. The Dockerfile builds both.

@@ -14,7 +14,7 @@ const sig = (s: string) => createHmac('sha256', SECRET).update(s).digest('base64
 // opaque key. Keys live as long as the URLs do (about 6 hours).
 const links = new LRUCache<string, string>({ max: 200_000, ttl: 6 * 60 * 60 * 1000 });
 
-export function signed(path: '/api/vp' | '/api/hls', url: string): string {
+export function signed(path: '/v1/vp' | '/v1/hls', url: string): string {
   const key = sig(url);
   links.set(key, url);
   return `${path}/${key}`;
@@ -63,7 +63,7 @@ export async function hls(c: Context): Promise<Response> {
   const body = text
     .split('\n')
     .map((line) => {
-      const rewrite = (u: string, isList: boolean) => signed(isList ? '/api/hls' : '/api/vp', new URL(u, base).toString());
+      const rewrite = (u: string, isList: boolean) => signed(isList ? '/v1/hls' : '/v1/vp', new URL(u, base).toString());
       if (line.startsWith('#EXT-X-MAP') || line.startsWith('#EXT-X-PART') || line.startsWith('#EXT-X-PRELOAD-HINT'))
         return line.replace(/URI="([^"]+)"/g, (_, u) => `URI="${rewrite(u, false)}"`);
       if (line.startsWith('#')) return line.replace(/URI="([^"]+)"/g, (_, u) => `URI="${rewrite(u, true)}"`);
@@ -112,7 +112,7 @@ export function dashManifest(st: Streams): string {
     const reps = list
       .map((f) => {
         const { codecs } = codecsOf(f.mime);
-        const url = esc(signed('/api/vp', f.url));
+        const url = esc(signed('/v1/vp', f.url));
         const dims = isAudio ? `audioSamplingRate="48000"` : `width="${f.width}" height="${f.height}" frameRate="${f.fps ?? 30}"`;
         return `<Representation id="${f.itag}${isAudio && f.lang ? '-' + esc(f.lang) : ''}" codecs="${codecs}" bandwidth="${f.bitrate}" ${dims}>${isAudio ? '<AudioChannelConfiguration schemeIdUri="urn:mpeg:dash:23003:3:audio_channel_configuration:2011" value="2"/>' : ''}<BaseURL>${url}</BaseURL><SegmentBase indexRange="${f.indexRange!.start}-${f.indexRange!.end}"><Initialization range="${f.initRange!.start}-${f.initRange!.end}"/></SegmentBase></Representation>`;
       })
@@ -147,9 +147,9 @@ export async function playback(id: string, avoid: string[] = []) {
     duration: st.duration,
     client: st.client === 'NONE' ? undefined : st.client,
     embedOnly: st.client === 'NONE' || undefined,
-    dash: !st.live && hasDash ? `/api/manifest/${id}.mpd${avoid.length ? `?avoid=${avoid.join(',')}` : ''}` : undefined,
-    hls: st.hls ? signed('/api/hls', st.hls) : undefined,
-    progressive: bestProgressive ? signed('/api/vp', bestProgressive.url) : undefined,
+    dash: !st.live && hasDash ? `/v1/manifest/${id}.mpd${avoid.length ? `?avoid=${avoid.join(',')}` : ''}` : undefined,
+    hls: st.hls ? signed('/v1/hls', st.hls) : undefined,
+    progressive: bestProgressive ? signed('/v1/vp', bestProgressive.url) : undefined,
     captions: st.captions.map((c) => ({ lang: c.lang, name: c.name, auto: c.auto })),
     translationLangs: st.translationLangs,
     audioLangs,

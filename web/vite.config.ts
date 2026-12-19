@@ -9,7 +9,7 @@ export default defineConfig({
     tailwindcss(),
     compression({ algorithms: ['gzip', 'brotliCompress'], exclude: [/\.(png|jpg|webp)$/] }),
   ],
-  server: { proxy: { '/api': 'http://localhost:8093' } },
+  server: { proxy: { '/v1': 'http://localhost:8093' } },
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 900,

@@ -22,15 +22,15 @@ app.onError((err, c) => {
   return c.json({ error: err.message || 'Something went wrong' }, status as any);
 });
 
-app.use('/api/*', async (c, next) => {
+app.use('/v1/*', async (c, next) => {
   await next();
   if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-store');
 });
-app.use('/api/*', compress({ threshold: 1024 }));
+app.use('/v1/*', compress({ threshold: 1024 }));
 
 // --- Lists -------------------------------------------------------------------
 
-app.get('/api/search', async (c) => {
+app.get('/v1/search', async (c) => {
   const q = (c.req.query('q') ?? '').trim().slice(0, 200);
   if (!q) return c.json({ items: [] });
   const o: y.SearchOpts = {
@@ -43,18 +43,18 @@ app.get('/api/search', async (c) => {
   return c.json(await y.search(lang(c), q, o));
 });
 
-app.get('/api/suggest', async (c) => {
+app.get('/v1/suggest', async (c) => {
   const q = (c.req.query('q') ?? '').trim().slice(0, 100);
   if (!q) return c.json([]);
   c.header('Cache-Control', 'public, max-age=3600');
   return c.json(await y.suggest(lang(c), q).catch(() => []));
 });
 
-app.get('/api/more/:token', async (c) => c.json(await y.more(c.req.param('token'))));
+app.get('/v1/more/:token', async (c) => c.json(await y.more(c.req.param('token'))));
 
-app.get('/api/home/:category', async (c) => c.json(await y.category(lang(c), c.req.param('category'))));
+app.get('/v1/home/:category', async (c) => c.json(await y.category(lang(c), c.req.param('category'))));
 
-app.post('/api/foryou', async (c) => {
+app.post('/v1/foryou', async (c) => {
   const body: any = await c.req.json().catch(() => ({}));
   const arr = (v: any, max: number) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, max) : []);
   const seeds = arr(body.seeds, 8).filter(isId);
@@ -63,7 +63,7 @@ app.post('/api/foryou', async (c) => {
   return c.json({ items: await y.forYou(lang(c), seeds, channels, exclude) });
 });
 
-app.post('/api/feed', async (c) => {
+app.post('/v1/feed', async (c) => {
   const body: any = await c.req.json().catch(() => ({}));
   const channels: string[] = (Array.isArray(body.channels) ? body.channels : []).filter((x: any) => typeof x === 'string' && /^UC[\w-]{22}$/.test(x)).slice(0, 300);
   return c.json({ items: await y.mergedFeed(channels) });
@@ -71,32 +71,32 @@ app.post('/api/feed', async (c) => {
 
 // --- Video -------------------------------------------------------------------
 
-app.get('/api/video/:id', async (c) => {
+app.get('/v1/video/:id', async (c) => {
   const id = c.req.param('id');
   if (!isId(id)) throw new y.HttpError(400, 'Bad video id');
   const list = c.req.query('list');
   return c.json(await y.details(lang(c), id, isListId(list) ? list : undefined));
 });
 
-app.get('/api/related/:token', async (c) => c.json(await y.moreRelated(c.req.param('token'))));
+app.get('/v1/related/:token', async (c) => c.json(await y.moreRelated(c.req.param('token'))));
 
-app.get('/api/play/:id', async (c) => {
+app.get('/v1/play/:id', async (c) => {
   const id = c.req.param('id');
   if (!isId(id)) throw new y.HttpError(400, 'Bad video id');
   const avoid = (c.req.query('avoid') ?? '').split(',').filter((x) => /^[A-Z_]+$/.test(x));
   return c.json(await media.playback(id, avoid));
 });
 
-app.get('/api/manifest/:file', async (c) => {
+app.get('/v1/manifest/:file', async (c) => {
   const id = c.req.param('file').replace(/\.mpd$/, '');
   if (!isId(id)) throw new y.HttpError(400, 'Bad video id');
   return media.manifest(c, id);
 });
 
-app.get('/api/vp/:key', (c) => media.proxy(c));
-app.get('/api/hls/:key', (c) => media.hls(c));
+app.get('/v1/vp/:key', (c) => media.proxy(c));
+app.get('/v1/hls/:key', (c) => media.hls(c));
 
-app.get('/api/captions/:id', async (c) => {
+app.get('/v1/captions/:id', async (c) => {
   const id = c.req.param('id');
   if (!isId(id)) throw new y.HttpError(400, 'Bad video id');
   const lang = c.req.query('lang') ?? 'en';
@@ -110,7 +110,7 @@ app.get('/api/captions/:id', async (c) => {
 // ffmpeg is heavy: a few downloads at a time per visitor and overall.
 let running = 0;
 const perIp = new Map<string, number>();
-app.get('/api/download/:id', async (c) => {
+app.get('/v1/download/:id', async (c) => {
   const id = c.req.param('id');
   if (!isId(id)) throw new y.HttpError(400, 'Bad video id');
   const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? 'local';
@@ -144,58 +144,58 @@ app.get('/api/download/:id', async (c) => {
   }
 });
 
-app.get('/api/comments/:id', async (c) => {
+app.get('/v1/comments/:id', async (c) => {
   const id = c.req.param('id');
   if (!isId(id)) throw new y.HttpError(400, 'Bad video id');
   return c.json(await y.comments(lang(c), id, c.req.query('sort') === 'new' ? 'new' : 'top'));
 });
-app.get('/api/comments-more/:token', async (c) => c.json(await y.moreComments(c.req.param('token'))));
-app.get('/api/replies/:token', async (c) => c.json(await y.replies(c.req.param('token'), lang(c))));
+app.get('/v1/comments-more/:token', async (c) => c.json(await y.moreComments(c.req.param('token'))));
+app.get('/v1/replies/:token', async (c) => c.json(await y.replies(c.req.param('token'), lang(c))));
 
 // --- Channels and playlists --------------------------------------------------
 
-app.get('/api/channel/:id', async (c) => {
+app.get('/v1/channel/:id', async (c) => {
   const id = decodeURIComponent(c.req.param('id'));
   if (!isChannelId(id)) throw new y.HttpError(400, 'Bad channel id');
   return c.json(await y.channel(lang(c), id));
 });
 
-app.get('/api/channel/:id/:tab', async (c) => {
+app.get('/v1/channel/:id/:tab', async (c) => {
   const id = decodeURIComponent(c.req.param('id'));
   if (!isChannelId(id)) throw new y.HttpError(400, 'Bad channel id');
   const tab = c.req.param('tab') as y.ChannelTab;
   if (!['home', 'videos', 'shorts', 'live', 'releases', 'podcasts', 'playlists', 'posts'].includes(tab)) throw new y.HttpError(400, 'Bad tab');
   return c.json(await y.channelTab(lang(c), id, tab, c.req.query('sort')));
 });
-app.get('/api/posts-more/:token', async (c) => c.json(await y.morePosts(c.req.param('token'))));
+app.get('/v1/posts-more/:token', async (c) => c.json(await y.morePosts(c.req.param('token'))));
 
-app.get('/api/playlist/:id', async (c) => {
+app.get('/v1/playlist/:id', async (c) => {
   const id = c.req.param('id');
   if (!isListId(id)) throw new y.HttpError(400, 'Bad playlist id');
   const v = c.req.query('v');
   return c.json(await y.playlist(lang(c), id, isId(v) ? v : undefined));
 });
-app.get('/api/playlist-more/:token', async (c) => c.json(await y.morePlaylist(c.req.param('token'))));
-app.get('/api/mix-more/:id', async (c) => {
+app.get('/v1/playlist-more/:token', async (c) => c.json(await y.morePlaylist(c.req.param('token'))));
+app.get('/v1/mix-more/:id', async (c) => {
   const id = c.req.param('id');
   const v = c.req.query('v');
   if (!isListId(id) || !isId(v)) throw new y.HttpError(400, 'Bad mix');
   return c.json({ items: await y.moreMix(lang(c), id, v!) });
 });
 
-app.get('/api/resolve', async (c) => {
+app.get('/v1/resolve', async (c) => {
   const r = await y.resolve(c.req.query('url') ?? '');
   return c.json(r ?? { error: 'Not a YouTube link' }, r ? 200 : 404);
 });
 
-app.get('/api/health', (c) => c.json({ ok: true }));
+app.get('/v1/health', (c) => c.json({ ok: true }));
 
 // Public settings for the web app. The Google client ID is not a secret (it's in every sign-in page).
 app.get('/config.json', (c) => {
   c.header('Cache-Control', 'no-cache');
   return c.json({ googleClientId: process.env.GOOGLE_CLIENT_ID || null });
 });
-app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
+app.all('/v1/*', (c) => c.json({ error: 'Not found' }, 404));
 
 // --- The web app -------------------------------------------------------------
 
