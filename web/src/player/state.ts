@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import type { VideoDetails, VideoItem } from '../lib/types';
-import { useLibrary } from '../lib/store';
 import { api } from '../lib/api';
 
 // One player for the whole app. The watch page shows it big; anywhere else it keeps
@@ -108,7 +107,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     }
     if (!auto) return undefined;
     // Autoplay: the first related video you haven't just watched.
-    const recent = new Set(useLibrary.getState().history.slice(0, 50).map((h) => h.videoId));
+    const recent = new Set(played);
     const rel = s.details?.related.find((r): r is VideoItem => r.type === 'video' && !r.live && !recent.has(r.id));
     if (rel) set({ now: toNow(rel), queue: [], index: 0, source: undefined });
     return rel;
@@ -148,3 +147,9 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   seek: (t) => set({ seekRequest: { t, n: (get().seekRequest?.n ?? 0) + 1 } }),
   close: () => set({ now: undefined, details: undefined, queue: [], index: 0, source: undefined, playing: false }),
 }));
+
+// Videos played in this tab (memory only), so autoplay doesn't go back to one.
+const played: string[] = [];
+usePlayer.subscribe((s, prev) => {
+  if (s.now && s.now.id !== prev.now?.id && !played.includes(s.now.id)) played.unshift(s.now.id), (played.length = Math.min(played.length, 50));
+});

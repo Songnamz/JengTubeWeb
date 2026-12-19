@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import { usePlayer } from './state';
 import { api } from '../lib/api';
 import type { Chapter, Playback } from '../lib/types';
-import { resumePosition, toast, useLibrary, useSettings, useWatchTime, dayKey } from '../lib/store';
+import { toast, useSettings } from '../lib/store';
 import { segments as loadSegments, SEGMENT_NAMES, type Segment } from '../lib/sponsorblock';
 import { activeCues, loadCaptions, type Cue } from './captions';
 import { Icon } from '../components/Icons';
@@ -120,9 +120,6 @@ function PlayerView({ mini }: Props) {
   const [ended, setEnded] = useState(false);
   const undone = useRef(new Set<string>());
   const hideTimer = useRef<number>(undefined);
-  const lastTick = useRef<{ t: number; at: number }>({ t: 0, at: 0 });
-  const lastSave = useRef(0);
-  const limitWarned = useRef('');
   const failRef = useRef<() => void>(() => {});
   const retried = useRef(false);
   const [embedAt, setEmbedAt] = useState<number>();
@@ -175,7 +172,7 @@ function PlayerView({ mini }: Props) {
     setEmbedAt(undefined);
     setEngine(settings.playerMode === 'youtube' ? 'embed' : 'shaka');
     usePlayer.setState({ time: 0, duration: 0 });
-    const start = now.start ?? resumePosition(now.id);
+    const start = now.start ?? 0;
     if (settings.sponsorBlock) loadSegments(now.id).then((s) => !cancelled && setSegments(s));
 
     if (settings.playerMode === 'youtube') {
@@ -353,22 +350,6 @@ function PlayerView({ mini }: Props) {
 
   // --- Events ----------------------------------------------------------------
 
-  const recordProgress = useCallback(
-    (force = false) => {
-      const c = ctl();
-      const dur = c.duration();
-      if (live || !dur) return;
-      const nowMs = Date.now();
-      if (!force && nowMs - lastSave.current < 5000) return;
-      lastSave.current = nowMs;
-      useLibrary.getState().recordWatch(
-        { id: now.id, title: details?.title || now.title, channelName: details?.channelName || now.channelName, channelId: details?.channelId || now.channelId, duration: dur },
-        c.time() * 1000,
-      );
-    },
-    [now, details, live, ctl],
-  );
-
   const onTime = () => {
     const v = videoRef.current!;
     if (v.buffered.length) {
@@ -383,20 +364,6 @@ function PlayerView({ mini }: Props) {
     const ct = c.time();
     setTime(ct);
     usePlayer.setState({ time: ct });
-    // Watch time: count real playing time only.
-    const at = performance.now();
-    const dt = (at - lastTick.current.at) / 1000;
-    if (!c.paused() && lastTick.current.at && dt > 0 && dt < 2) {
-      useWatchTime.getState().add(details?.channelName || now.channelName, dt);
-      const limit = useSettings.getState().watchLimitMinutes;
-      const today = dayKey();
-      if (limit && limitWarned.current !== today && (useWatchTime.getState().days[today]?.s ?? 0) > limit * 60) {
-        limitWarned.current = today;
-        toast(tr("You've reached today's watch limit of %@ minutes", limit), undefined, 8000);
-      }
-    }
-    lastTick.current = { t: ct, at };
-    recordProgress();
     // SponsorBlock
     if (settings.sponsorBlock && segments.length) {
       for (const s of segments) {
@@ -415,7 +382,6 @@ function PlayerView({ mini }: Props) {
   };
 
   const onEnded = () => {
-    recordProgress(true);
     const s = usePlayer.getState();
     if (s.loop === 'one') {
       ctl().seek(0);
@@ -464,7 +430,7 @@ function PlayerView({ mini }: Props) {
           videoId: now.id,
           width: '100%',
           height: '100%',
-          playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1, start: Math.floor(embedAt ?? now.start ?? resumePosition(now.id)) || undefined, hl: useSettings.getState().language, iv_load_policy: 3 },
+          playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1, start: Math.floor(embedAt ?? now.start ?? 0) || undefined, hl: useSettings.getState().language, iv_load_policy: 3 },
           events: {
             onReady: (e: any) => {
               e.target.setPlaybackRate?.(useSettings.getState().speed);
@@ -485,7 +451,6 @@ function PlayerView({ mini }: Props) {
                 setDuration(d);
                 usePlayer.setState({ duration: d });
               }
-              if (st === 2) recordProgress(true);
               if (st === 0) endedRef.current();
             },
             onError: (e: any) => logError('embed', `${now.id}: YouTube player error ${e.data}`),
@@ -508,16 +473,6 @@ function PlayerView({ mini }: Props) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, now.id, embedAt]);
-
-  // Save the position when leaving.
-  useEffect(() => {
-    const save = () => recordProgress(true);
-    window.addEventListener('pagehide', save);
-    return () => {
-      window.removeEventListener('pagehide', save);
-      save();
-    };
-  }, [recordProgress]);
 
   // Media Session: lock screen, headset and keyboard media keys.
   useEffect(() => {
@@ -751,7 +706,6 @@ function PlayerView({ mini }: Props) {
           onPause={() => {
             setPlaying(false);
             usePlayer.setState({ playing: false });
-            recordProgress(true);
             setControls(true);
           }}
           onWaiting={() => setBuffering(true)}

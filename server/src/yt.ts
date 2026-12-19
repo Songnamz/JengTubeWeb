@@ -772,70 +772,8 @@ export async function moreMix(lang: Lang, id: string, lastVideoId: string): Prom
 }
 
 // ---------------------------------------------------------------------------
-// Feeds from public RSS: channels you follow, without a Google account.
-// ---------------------------------------------------------------------------
-
-export interface FeedVideo extends VideoItem {
-  publishedAt: number;
-}
-
-const decode = (s: string) =>
-  s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-
-export async function channelFeed(channelId: string): Promise<FeedVideo[]> {
-  return cached(`rss:${channelId}`, 15 * 60 * 1000, async () => {
-    const r = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`, {
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!r.ok) return [];
-    const xml = await r.text();
-    const author = decode(xml.match(/<author>\s*<name>([^<]*)<\/name>/)?.[1] ?? '');
-    const out: FeedVideo[] = [];
-    for (const entry of xml.split('<entry>').slice(1)) {
-      const id = entry.match(/<yt:videoId>([^<]+)</)?.[1];
-      if (!id) continue;
-      if (/youtube\.com\/shorts\//.test(entry)) continue;
-      const views = entry.match(/<media:statistics views="(\d+)"/)?.[1];
-      out.push({
-        type: 'video',
-        id,
-        title: decode(entry.match(/<title>([^<]*)<\/title>/)?.[1] ?? ''),
-        channelName: author,
-        channelId,
-        thumbnail: videoThumb(id),
-        duration: 0,
-        views: views,
-        publishedAt: Date.parse(entry.match(/<published>([^<]+)</)?.[1] ?? '') || 0,
-      });
-    }
-    return out;
-  });
-}
-
-export async function mergedFeed(channelIds: string[]): Promise<FeedVideo[]> {
-  const ids = [...new Set(channelIds)].slice(0, 300);
-  const results: FeedVideo[][] = [];
-  // A few at a time, to be polite to YouTube.
-  const queue = [...ids];
-  await Promise.all(
-    Array.from({ length: 12 }, async () => {
-      while (queue.length) {
-        const id = queue.shift()!;
-        try {
-          results.push(await channelFeed(id));
-        } catch {
-          /* one channel failing doesn't matter */
-        }
-      }
-    }),
-  );
-  return results.flat().sort((a, b) => b.publishedAt - a.publishedAt);
-}
-
-// ---------------------------------------------------------------------------
 // Home
 // ---------------------------------------------------------------------------
-
 const CATEGORY_QUERIES: Record<string, { en: string; th: string; filters?: SearchOpts }> = {
   music: { en: 'new music videos', th: 'เพลงใหม่ล่าสุด', filters: { date: 'week' } },
   gaming: { en: 'gaming videos', th: 'แคสเกม', filters: { date: 'week' } },
@@ -853,42 +791,6 @@ export async function category(lang: Lang, id: string): Promise<Page> {
 }
 
 /** "For you": related videos of a few watched videos plus new uploads from followed channels, interleaved. */
-export async function forYou(lang: Lang, seeds: string[], channels: string[], exclude: string[]): Promise<Item[]> {
-  const lists: Item[][] = [];
-  await Promise.all([
-    ...seeds.slice(0, 8).map(async (id) => {
-      try {
-        lists.push((await details(lang, id)).related.filter((i) => i.type === 'video'));
-      } catch {
-        /* skip */
-      }
-    }),
-    (async () => {
-      if (!channels.length) return;
-      const week = Date.now() - 7 * 86400_000;
-      const pick = [...channels].sort(() => Math.random() - 0.5).slice(0, 40);
-      try {
-        lists.push((await mergedFeed(pick)).filter((v) => v.publishedAt > week));
-      } catch {
-        /* skip */
-      }
-    })(),
-  ]);
-  const skip = new Set(exclude);
-  const out: Item[] = [];
-  const seen = new Set<string>();
-  const max = Math.max(0, ...lists.map((l) => l.length));
-  for (let i = 0; i < max; i++)
-    for (const l of lists) {
-      const it = l[i];
-      if (it && !seen.has(it.id) && !skip.has(it.id)) {
-        seen.add(it.id);
-        out.push(it);
-      }
-    }
-  if (out.length) return out;
-  return (await category(lang, 'popular')).items;
-}
 
 // ---------------------------------------------------------------------------
 // Links

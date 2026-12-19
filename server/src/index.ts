@@ -54,21 +54,6 @@ app.get('/v1/more/:token', async (c) => c.json(await y.more(c.req.param('token')
 
 app.get('/v1/home/:category', async (c) => c.json(await y.category(lang(c), c.req.param('category'))));
 
-app.post('/v1/foryou', async (c) => {
-  const body: any = await c.req.json().catch(() => ({}));
-  const arr = (v: any, max: number) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, max) : []);
-  const seeds = arr(body.seeds, 8).filter(isId);
-  const channels = arr(body.channels, 300).filter(isChannelId);
-  const exclude = arr(body.exclude, 200);
-  return c.json({ items: await y.forYou(lang(c), seeds, channels, exclude) });
-});
-
-app.post('/v1/feed', async (c) => {
-  const body: any = await c.req.json().catch(() => ({}));
-  const channels: string[] = (Array.isArray(body.channels) ? body.channels : []).filter((x: any) => typeof x === 'string' && /^UC[\w-]{22}$/.test(x)).slice(0, 300);
-  return c.json({ items: await y.mergedFeed(channels) });
-});
-
 // --- Video -------------------------------------------------------------------
 
 app.get('/v1/video/:id', async (c) => {
@@ -190,11 +175,6 @@ app.get('/v1/resolve', async (c) => {
 
 app.get('/v1/health', (c) => c.json({ ok: true }));
 
-// Public settings for the web app. The Google client ID is not a secret (it's in every sign-in page).
-app.get('/config.json', (c) => {
-  c.header('Cache-Control', 'no-cache');
-  return c.json({ googleClientId: process.env.GOOGLE_CLIENT_ID || null });
-});
 app.all('/v1/*', (c) => c.json({ error: 'Not found' }, 404));
 
 // --- The web app -------------------------------------------------------------

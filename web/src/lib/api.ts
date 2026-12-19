@@ -30,8 +30,6 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   }
   return res.json();
 }
-const post = <T,>(path: string, body: unknown) =>
-  req<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const enc = encodeURIComponent;
 
 export interface SearchFilters {
@@ -48,8 +46,6 @@ export const api = {
   suggest: (q: string) => req<string[]>(`/v1/suggest?q=${enc(q)}`),
   more: (token: string) => req<Page>(`/v1/more/${token}`),
   home: (category: string) => req<Page>(`/v1/home/${category}`),
-  forYou: (seeds: string[], channels: string[], exclude: string[]) => post<Page>('/v1/foryou', { seeds, channels, exclude }),
-  feed: (channels: string[]) => post<{ items: VideoItem[] }>('/v1/feed', { channels }),
   video: (id: string, list?: string) => req<VideoDetails>(`/v1/video/${id}${list ? `?list=${enc(list)}` : ''}`),
   related: (token: string) => req<Page>(`/v1/related/${token}`),
   play: (id: string, avoid: string[] = []) => req<Playback>(`/v1/play/${id}${avoid.length ? `?avoid=${avoid.join(',')}` : ''}`),

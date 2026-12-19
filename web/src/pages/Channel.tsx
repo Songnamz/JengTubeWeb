@@ -3,13 +3,12 @@ import { useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import type { ChannelTab, Post } from '../lib/types';
-import { useChannels, useFeedFilter, useSettings, toast } from '../lib/store';
+import { useFeedFilter, useSettings, toast } from '../lib/store';
 import { usePaged, useDocumentTitle } from '../lib/hooks';
 import { Avatar, Dropdown, ErrorState, LoadMore, Modal, RichText, Spinner, Center } from '../components/ui';
 import { GridSkeleton, ItemGrid, VideoRow } from '../components/Cards';
 import { Icon } from '../components/Icons';
 import { useT } from '../lib/i18n';
-import { useGoogle, youtube } from '../lib/google';
 
 const TAB_LABELS: Record<ChannelTab, string> = {
   home: 'Home',
@@ -29,12 +28,8 @@ export default function Channel() {
   const info = useQuery({ queryKey: ['channel', id, lang], queryFn: () => api.channel(id), staleTime: 20 * 60 * 1000 });
   const [tab, setTab] = useState<ChannelTab>('videos');
   const [about, setAbout] = useState(false);
-  const [groups, setGroups] = useState(false);
   const ch = info.data;
   useDocumentTitle(ch?.name);
-  const followed = useChannels((s) => !!ch && s.followed.some((c) => c.id === ch.id));
-  const { follow, unfollow, block } = useChannels();
-  const account = useGoogle((s) => s.account);
 
   if (info.isLoading)
     return (
@@ -45,7 +40,6 @@ export default function Channel() {
   if (info.error || !ch) return <ErrorState error={info.error} retry={() => info.refetch()} />;
   const tabs = ch.tabs.filter((x) => x !== 'home' || ch.tabs.length > 1);
   const current = tabs.includes(tab) ? tab : tabs.includes('videos') ? 'videos' : tabs[0];
-  const ref = { id: ch.id, name: ch.name, avatar: ch.avatar };
 
   return (
     <div className="mx-auto max-w-[1400px]">
@@ -61,13 +55,6 @@ export default function Channel() {
             </button>
           )}
           <div className="mt-3 flex flex-wrap gap-2">
-            <button className={`btn ${followed ? '' : 'btn-primary'}`} onClick={() => (followed ? unfollow(ch.id) : follow(ref))}>
-              {followed ? t('Following') : t('Follow')}
-            </button>
-            {account && <YouTubeSubscribe channelId={ch.id} />}
-            <button className="btn" onClick={() => setGroups(true)}>
-              <Icon name="group" className="size-5" /> {t('Add to group')}
-            </button>
             <Dropdown
               button={(open) => (
                 <button className="icon-btn size-9 bg-raised" onClick={open} aria-label={t('More actions')}>
@@ -87,16 +74,6 @@ export default function Channel() {
                   >
                     <Icon name="link" className="size-5" /> {t('Copy link')}
                   </button>
-                  <button
-                    className="menu-item"
-                    onClick={() => {
-                      block(ref);
-                      toast(t('Blocked %@', ch.name), { label: t('Undo'), run: () => useChannels.getState().unblock(ch.id) });
-                      close();
-                    }}
-                  >
-                    <Icon name="block" className="size-5" /> {t('Block channel')}
-                  </button>
                 </>
               )}
             </Dropdown>
@@ -114,79 +91,7 @@ export default function Channel() {
       <Modal open={about} onClose={() => setAbout(false)} title={t('About')}>
         <RichText text={ch.description ?? ''} className="text-sm" />
       </Modal>
-      {groups && <GroupPicker channel={ref} onClose={() => setGroups(false)} />}
     </div>
-  );
-}
-
-function YouTubeSubscribe({ channelId }: { channelId: string }) {
-  const t = useT();
-  const q = useQuery({ queryKey: ['yt-sub', channelId], queryFn: () => youtube.isSubscribed(channelId) });
-  const subscribed = !!q.data;
-  return (
-    <button
-      className="btn"
-      disabled={q.isLoading}
-      onClick={async () => {
-        try {
-          if (subscribed) await youtube.unsubscribe(channelId);
-          else await youtube.subscribe(channelId);
-          q.refetch();
-        } catch (e: any) {
-          toast(e.message);
-        }
-      }}
-    >
-      <Icon name="subs" className={`size-5 ${subscribed ? 'text-brand' : ''}`} />
-      {subscribed ? t('Subscribed on YouTube') : t('Subscribe on YouTube')}
-    </button>
-  );
-}
-
-export function GroupPicker({ channel, onClose }: { channel: { id: string; name: string; avatar?: string }; onClose: () => void }) {
-  const t = useT();
-  const { groups, addGroup, toggleInGroup, follow } = useChannels();
-  const [name, setName] = useState('');
-  return (
-    <Modal open onClose={onClose} title={t('Add to group')}>
-      <div className="-mx-2 flex flex-col">
-        {groups.length === 0 && <p className="px-2 text-sm text-muted">{t('No groups yet. Make one below, for example "Thai", "Tech" or "Music".')}</p>}
-        {groups.map((g) => {
-          const on = g.channels.some((c) => c.id === channel.id);
-          return (
-            <label key={g.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-raised-2">
-              <input
-                type="checkbox"
-                checked={on}
-                onChange={() => {
-                  toggleInGroup(g.id, channel);
-                  if (!on) follow(channel);
-                }}
-                className="size-4 accent-[var(--color-brand)]"
-              />
-              <span className="flex-1">{g.name}</span>
-              <span className="text-xs text-muted">{g.channels.length}</span>
-            </label>
-          );
-        })}
-      </div>
-      <form
-        className="mt-4 flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!name.trim()) return;
-          const id = addGroup(name.trim());
-          toggleInGroup(id, channel);
-          follow(channel);
-          setName('');
-        }}
-      >
-        <input className="input" placeholder={t('New group')} value={name} onChange={(e) => setName(e.target.value)} />
-        <button className="btn btn-primary" disabled={!name.trim()}>
-          {t('Create')}
-        </button>
-      </form>
-    </Modal>
   );
 }
 

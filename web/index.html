@@ -18,10 +18,8 @@
     <link rel="preconnect" href="https://yt3.ggpht.com" />
     <script>
       try {
-        var s = JSON.parse(localStorage.getItem('jt-settings') || '{}').state || {};
-        var dark = s.theme === 'light' ? false : s.theme === 'dark' ? true : !matchMedia('(prefers-color-scheme: light)').matches;
-        document.documentElement.classList.toggle('dark', dark);
-        if (s.language === 'th') document.documentElement.lang = 'th';
+        document.documentElement.classList.toggle('dark', !matchMedia('(prefers-color-scheme: light)').matches);
+        if ((navigator.language || '').toLowerCase().indexOf('th') === 0) document.documentElement.lang = 'th';
       } catch (e) { document.documentElement.classList.add('dark'); }
     </script>
   </head>

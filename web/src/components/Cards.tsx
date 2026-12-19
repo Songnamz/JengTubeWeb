@@ -4,16 +4,12 @@ import type { ChannelItem, Item, PlaylistItem, VideoItem } from '../lib/types';
 import { Avatar, Dropdown } from './ui';
 import { Icon } from './Icons';
 import { ago, channelUrl, clock, viewsText, watchUrl } from '../lib/format';
-import { useChannels, useLibrary, toast } from '../lib/store';
+import { toast } from '../lib/store';
 import { usePlayer } from '../player/state';
 import { useT, tr } from '../lib/i18n';
-import { SaveToPlaylist } from './SaveToPlaylist';
-import { useGoogle } from '../lib/google';
 
 function Thumb({ v, className = '' }: { v: VideoItem; className?: string }) {
-  const progress = useLibrary((s) => s.history.find((h) => h.videoId === v.id));
   const [src, setSrc] = useState(v.thumbnail);
-  const pct = progress && progress.durationSeconds ? Math.min(100, (progress.positionMs / 10 / progress.durationSeconds)) : 0;
   return (
     <div className={`relative aspect-video overflow-hidden rounded-xl bg-raised ${className}`}>
       <img
@@ -31,11 +27,6 @@ function Thumb({ v, className = '' }: { v: VideoItem; className?: string }) {
       ) : v.duration > 0 || v.durationText ? (
         <span className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1.5 py-0.5 text-xs font-medium tabular-nums text-white">{v.durationText || clock(v.duration)}</span>
       ) : null}
-      {pct > 3 && (
-        <div className="absolute inset-x-0 bottom-0 h-1 bg-white/30">
-          <div className="h-full bg-brand" style={{ width: `${pct}%` }} />
-        </div>
-      )}
     </div>
   );
 }
@@ -43,17 +34,12 @@ function Thumb({ v, className = '' }: { v: VideoItem; className?: string }) {
 export function VideoMenuItems({ v, close }: { v: VideoItem; close: () => void }) {
   const t = useT();
   const navigate = useNavigate();
-  const { block, hideVideo, unhideVideo, dontRecommend } = useChannels();
-  const saved = useLibrary((s) => s.saved.some((x) => x.id === v.id));
-  const toggleSaved = useLibrary((s) => s.toggleSaved);
-  const signedIn = !!useGoogle((s) => s.account);
-  const [pick, setPick] = useState(false);
   const item = (icon: string, label: string, run: () => void) => (
     <button
       className="menu-item"
       onClick={() => {
         run();
-        if (icon !== 'playlistAdd') close();
+        close();
       }}
     >
       <Icon name={icon} className="size-5" />
@@ -70,37 +56,11 @@ export function VideoMenuItems({ v, close }: { v: VideoItem; close: () => void }
         usePlayer.getState().addToQueue(v);
         toast(t('Added to queue'));
       })}
-      {item(saved ? 'save' : 'saveOutline', saved ? t('Remove from Saved') : t('Save for later'), () => toggleSaved(v))}
-      {signedIn && item('playlistAdd', t('Save to playlist'), () => setPick(true))}
       {item('mix', t('Start mix'), () => navigate(watchUrl(v.id, { list: `RD${v.id}` })))}
       {item('link', t('Copy link'), () => {
         navigator.clipboard?.writeText(`https://youtu.be/${v.id}`);
         toast(t('Link copied'));
       })}
-      <div className="my-1 border-t border-line" />
-      {item('hide', t('Not interested'), () => {
-        hideVideo({ id: v.id, title: v.title, channel: v.channelName, thumb: v.thumbnail });
-        toast(t('Video hidden'), { label: t('Undo'), run: () => unhideVideo(v.id) });
-      })}
-      {v.channelId &&
-        item('block', t("Don't recommend channel"), () => {
-          dontRecommend({ id: v.channelId!, name: v.channelName, avatar: v.channelAvatar });
-          toast(t("You won't see this channel in recommendations"), { label: t('Undo'), run: () => useChannels.getState().undoDontRecommend(v.channelId!) });
-        })}
-      {v.channelId &&
-        item('block', t('Block channel'), () => {
-          block({ id: v.channelId!, name: v.channelName, avatar: v.channelAvatar });
-          toast(t('Blocked %@', v.channelName), { label: t('Undo'), run: () => useChannels.getState().unblock(v.channelId!) });
-        })}
-      {pick && (
-        <SaveToPlaylist
-          videoId={v.id}
-          onClose={() => {
-            setPick(false);
-            close();
-          }}
-        />
-      )}
     </>
   );
 }
@@ -212,9 +172,6 @@ export const VideoRow = memo(function VideoRow({
 });
 
 export function ChannelCard({ c, row }: { c: ChannelItem; row?: boolean }) {
-  const t = useT();
-  const followed = useChannels((s) => s.followed.some((f) => f.id === c.id));
-  const { follow, unfollow } = useChannels();
   return (
     <div className={`flex items-center gap-4 ${row ? 'py-2' : 'flex-col text-center'}`}>
       <Link to={channelUrl(c.id)} className={`flex min-w-0 items-center gap-4 ${row ? 'flex-1' : 'flex-col'}`}>
@@ -224,9 +181,6 @@ export function ChannelCard({ c, row }: { c: ChannelItem; row?: boolean }) {
           <div className="truncate text-sm text-muted">{[c.handle, c.subscribers].filter(Boolean).join(' • ')}</div>
         </div>
       </Link>
-      <button className={`btn ${followed ? '' : 'btn-primary'}`} onClick={() => (followed ? unfollow(c.id) : follow({ id: c.id, name: c.name, avatar: c.avatar }))}>
-        {followed ? t('Following') : t('Follow')}
-      </button>
     </div>
   );
 }

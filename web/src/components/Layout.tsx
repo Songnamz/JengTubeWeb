@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Icon } from './Icons';
-import { Avatar } from './ui';
 import { api } from '../lib/api';
-import { useChannels, useLibrary, useSettings, toast } from '../lib/store';
-import { useGoogle } from '../lib/google';
+import { useSettings, toast } from '../lib/store';
 import { useT, tr } from '../lib/i18n';
 import { channelUrl, watchUrl } from '../lib/format';
 
@@ -21,7 +19,6 @@ export async function openLinkOrSearch(q: string, navigate: (to: string) => void
       toast(tr("That link couldn't be opened"));
     }
   }
-  useLibrary.getState().addSearch(q);
   navigate(`/search?q=${encodeURIComponent(q)}`);
 }
 
@@ -34,8 +31,6 @@ function SearchBox({ onDone, autoFocus }: { onDone?: () => void; autoFocus?: boo
   const [open, setOpen] = useState(false);
   const [sugg, setSugg] = useState<string[]>([]);
   const [sel, setSel] = useState(-1);
-  const searches = useLibrary((s) => s.searches);
-  const removeSearch = useLibrary((s) => s.removeSearch);
   const input = useRef<HTMLInputElement>(null);
   const [listening, setListening] = useState(false);
 
@@ -53,8 +48,7 @@ function SearchBox({ onDone, autoFocus }: { onDone?: () => void; autoFocus?: boo
     return () => clearTimeout(h);
   }, [q]);
 
-  const history = q.trim() ? searches.filter((s) => s.query.toLowerCase().startsWith(q.trim().toLowerCase())).slice(0, 3) : searches.slice(0, 10);
-  const options = [...history.map((h) => ({ text: h.query, past: true })), ...sugg.filter((s) => !history.some((h) => h.query === s)).slice(0, 10).map((s) => ({ text: s, past: false }))];
+  const options = sugg.slice(0, 10).map((s) => ({ text: s }));
 
   const go = (term: string) => {
     if (!term.trim()) return;
@@ -137,14 +131,9 @@ function SearchBox({ onDone, autoFocus }: { onDone?: () => void; autoFocus?: boo
           {options.map((o, i) => (
             <div key={o.text} className={`flex items-center ${i === sel ? 'bg-raised-2' : ''} hover:bg-raised-2`}>
               <button className="flex flex-1 items-center gap-3 px-4 py-2 text-left text-[15px]" onMouseDown={(e) => e.preventDefault()} onClick={() => go(o.text)}>
-                <Icon name={o.past ? 'history' : 'search'} className="size-5 text-muted" />
-                <span className={o.past ? 'text-[#a78bfa] dark:text-[#c4b5fd]' : ''}>{o.text}</span>
+                <Icon name="search" className="size-5 text-muted" />
+                <span>{o.text}</span>
               </button>
-              {o.past && (
-                <button className="px-4 text-xs text-muted hover:underline" onMouseDown={(e) => e.preventDefault()} onClick={() => removeSearch(o.text)}>
-                  {t('Remove')}
-                </button>
-              )}
             </div>
           ))}
         </div>
@@ -160,15 +149,6 @@ function Logo() {
       <span className="text-xl font-bold tracking-tight">
         Jeng<span className="text-brand">Tube</span>
       </span>
-    </Link>
-  );
-}
-
-function AccountButton() {
-  const account = useGoogle((s) => s.account);
-  return (
-    <Link to="/you" className="icon-btn" aria-label="You">
-      {account ? <Avatar src={account.avatar} name={account.name} className="size-8" /> : <Icon name="account" className="size-7 text-muted" />}
     </Link>
   );
 }
@@ -194,11 +174,10 @@ function Header({ onMenu }: { onMenu: () => void }) {
           <div className="mx-auto hidden w-full max-w-2xl md:block">
             <SearchBox />
           </div>
-          <div className="ml-auto flex items-center gap-1 md:ml-0">
+          <div className="ml-auto flex items-center gap-1 md:ml-0 md:w-10">
             <button className="icon-btn md:hidden" onClick={() => setMobileSearch(true)} aria-label={t('Search')}>
               <Icon name="search" />
             </button>
-            <AccountButton />
           </div>
         </>
       )}
@@ -225,44 +204,16 @@ function SideLink({ to, icon, label, compact }: { to: string; icon: string; labe
 
 function Sidebar({ open }: { open: boolean }) {
   const t = useT();
-  const followed = useChannels((s) => s.followed);
   if (!open)
     return (
       <nav className="sticky top-14 hidden h-[calc(100vh-56px)] w-[72px] shrink-0 flex-col gap-1 px-1 md:flex">
         <SideLink compact to="/" icon="home" label={t('Home')} />
-        <SideLink compact to="/subscriptions" icon="subs" label={t('Subscriptions')} />
-        <SideLink compact to="/you" icon="library" label={t('You')} />
       </nav>
     );
   return (
     <nav className="sticky top-14 hidden h-[calc(100vh-56px)] w-60 shrink-0 flex-col overflow-y-auto px-3 pb-6 scrollbar-none hover:[scrollbar-width:thin] md:flex">
       <SideLink to="/" icon="home" label={t('Home')} />
-      <SideLink to="/subscriptions" icon="subs" label={t('Subscriptions')} />
-      <div className="my-3 border-t border-line" />
-      <SideLink to="/you" icon="library" label={t('You')} />
-      <SideLink to="/history" icon="history" label={t('History')} />
-      <SideLink to="/saved" icon="saveOutline" label={t('Saved')} />
-      <SideLink to="/watch-time" icon="timer" label={t('Watch time')} />
-      {followed.length > 0 && (
-        <>
-          <div className="my-3 border-t border-line" />
-          <div className="px-3 pb-1 text-base font-semibold">{t('Following')}</div>
-          {followed.slice(0, 30).map((c) => (
-            <NavLink key={c.id} to={channelUrl(c.id)} className={({ isActive }) => `flex items-center gap-4 rounded-lg px-3 py-1.5 text-sm hover:bg-raised ${isActive ? 'bg-raised' : ''}`}>
-              <Avatar src={c.avatar} name={c.name} className="size-6" />
-              <span className="truncate">{c.name}</span>
-            </NavLink>
-          ))}
-          {followed.length > 30 && (
-            <Link to="/subscriptions?manage=1" className="px-3 py-1.5 text-sm text-muted hover:underline">
-              {t('Show all')}
-            </Link>
-          )}
-        </>
-      )}
-      <div className="my-3 border-t border-line" />
-      <SideLink to="/settings" icon="settings" label={t('Settings')} />
-      <div className="mt-4 px-3 text-xs leading-5 text-muted">
+      <div className="mt-4 border-t border-line px-3 pt-4 text-xs leading-5 text-muted">
         <a href="/about.html" className="mr-2 hover:underline">
           {t('About')}
         </a>
@@ -278,24 +229,6 @@ function Sidebar({ open }: { open: boolean }) {
   );
 }
 
-function BottomNav() {
-  const t = useT();
-  const cls = ({ isActive }: { isActive: boolean }) => `flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px] ${isActive ? 'font-semibold' : 'text-muted'}`;
-  return (
-    <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 flex h-[calc(56px+env(safe-area-inset-bottom))] border-t border-line bg-glass backdrop-blur md:hidden">
-      <NavLink to="/" end className={cls}>
-        <Icon name="home" /> {t('Home')}
-      </NavLink>
-      <NavLink to="/subscriptions" className={cls}>
-        <Icon name="subs" /> {t('Subscriptions')}
-      </NavLink>
-      <NavLink to="/you" className={cls}>
-        <Icon name="library" /> {t('You')}
-      </NavLink>
-    </nav>
-  );
-}
-
 export function Layout({ children }: { children: ReactNode }) {
   const loc = useLocation();
   const watch = loc.pathname === '/watch';
@@ -305,9 +238,8 @@ export function Layout({ children }: { children: ReactNode }) {
       <Header onMenu={() => setSide((s) => !s)} />
       <div className="flex">
         {!watch && <Sidebar open={side} />}
-        <main className={`min-w-0 flex-1 pb-[calc(140px+env(safe-area-inset-bottom))] md:pb-24 ${watch ? '' : 'px-3 md:px-6'}`}>{children}</main>
+        <main className={`min-w-0 flex-1 pb-[calc(96px+env(safe-area-inset-bottom))] md:pb-24 ${watch ? '' : 'px-3 md:px-6'}`}>{children}</main>
       </div>
-      <BottomNav />
     </div>
   );
 }

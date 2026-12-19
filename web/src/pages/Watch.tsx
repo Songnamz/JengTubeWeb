@@ -5,8 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import type { CommentItem, VideoDetails, VideoItem } from '../lib/types';
 import { usePlayer } from '../player/state';
-import { useChannels, useFeedFilter, useLibrary, useSettings, toast } from '../lib/store';
-import { useGoogle, youtube } from '../lib/google';
+import { useFeedFilter, useSettings, toast } from '../lib/store';
 import { Avatar, Dropdown, ErrorState, LoadMore, Modal, RichText, Spinner } from '../components/ui';
 import { VideoMenuItems, VideoRow, ChannelCard, PlaylistRowCard } from '../components/Cards';
 import { Icon } from '../components/Icons';
@@ -14,7 +13,6 @@ import { bytes, channelUrl, clock, compact, watchUrl } from '../lib/format';
 import { useT, tr } from '../lib/i18n';
 import { useDocumentTitle } from '../lib/hooks';
 import { loadCaptions, type Cue } from '../player/captions';
-import { SaveToPlaylist } from '../components/SaveToPlaylist';
 
 export default function Watch() {
   const [params] = useSearchParams();
@@ -40,9 +38,8 @@ export default function Watch() {
     if (!/^[\w-]{11}$/.test(v)) return;
     const p = usePlayer.getState();
     if (p.now?.id === v && start == null) return;
-    const h = useLibrary.getState().history.find((x) => x.videoId === v);
     const cached = qc.getQueryData<VideoDetails>(['video', v, list, lang]);
-    p.load({ id: v, title: cached?.title ?? h?.title ?? '', channelName: cached?.channelName ?? h?.channelName ?? '', channelId: cached?.channelId ?? h?.channelId, start }, { keepQueue: !!list });
+    p.load({ id: v, title: cached?.title ?? '', channelName: cached?.channelName ?? '', channelId: cached?.channelId, start }, { keepQueue: !!list });
     window.scrollTo({ top: 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [v, start]);
@@ -117,15 +114,7 @@ function InfoSkeleton() {
 
 function Info({ d }: { d: VideoDetails }) {
   const t = useT();
-  const followed = useChannels((s) => s.followed.some((c) => c.id === d.channelId));
-  const { follow, unfollow } = useChannels();
-  const account = useGoogle((s) => s.account);
-  const saved = useLibrary((s) => s.saved.some((x) => x.id === d.id));
-  const toggleSaved = useLibrary((s) => s.toggleSaved);
-  const [rating, setRating] = useState<'like' | 'dislike' | 'none'>('none');
-  const [ytSub, setYtSub] = useState<boolean | null>(null);
   const [download, setDownload] = useState(false);
-  const [pick, setPick] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [panel, setPanel] = useState<null | 'chapters' | 'transcript'>(null);
   const seek = usePlayer((s) => s.seek);
@@ -133,28 +122,9 @@ function Info({ d }: { d: VideoDetails }) {
   useEffect(() => {
     setExpanded(false);
     setPanel(null);
-    setRating('none');
-    setYtSub(null);
-    if (!account) return;
-    youtube.rating(d.id).then(setRating).catch(() => {});
-    if (d.channelId) youtube.isSubscribed(d.channelId).then((s) => setYtSub(!!s)).catch(() => {});
-  }, [d.id, d.channelId, account]);
+  }, [d.id]);
 
   const asItem: VideoItem = { type: 'video', id: d.id, title: d.title, channelName: d.channelName, channelId: d.channelId, channelAvatar: d.channelAvatar, thumbnail: `https://i.ytimg.com/vi/${d.id}/mqdefault.jpg`, duration: d.duration };
-
-  const rate = async (r: 'like' | 'dislike') => {
-    if (!account) {
-      toast(t('Sign in with Google to like videos'), { label: t('Sign in'), run: () => useGoogle.getState().signIn().catch((e) => toast(e.message)) });
-      return;
-    }
-    const next = rating === r ? 'none' : r;
-    setRating(next);
-    try {
-      await youtube.rate(d.id, next);
-    } catch (e: any) {
-      toast(e.message);
-    }
-  };
 
   const share = async () => {
     const url = `https://youtu.be/${d.id}`;
@@ -162,18 +132,6 @@ function Info({ d }: { d: VideoDetails }) {
     else {
       await navigator.clipboard?.writeText(url);
       toast(t('Link copied'));
-    }
-  };
-
-  const toggleYtSub = async () => {
-    if (!d.channelId) return;
-    try {
-      if (ytSub) await youtube.unsubscribe(d.channelId);
-      else await youtube.subscribe(d.channelId);
-      setYtSub(!ytSub);
-      toast(ytSub ? t('Unsubscribed on YouTube') : t('Subscribed on YouTube'));
-    } catch (e: any) {
-      toast(e.message);
     }
   };
 
@@ -194,32 +152,13 @@ function Info({ d }: { d: VideoDetails }) {
           ) : (
             <div className="font-semibold">{d.channelName}</div>
           )}
-          {d.channelId && (
-            <button
-              className={`btn ml-2 shrink-0 ${followed ? '' : 'btn-primary'}`}
-              onClick={() => (followed ? unfollow(d.channelId!) : follow({ id: d.channelId!, name: d.channelName, avatar: d.channelAvatar }))}
-            >
-              {followed ? t('Following') : t('Follow')}
-            </button>
-          )}
-          {account && d.channelId && ytSub != null && (
-            <button className="btn shrink-0" onClick={toggleYtSub} title={t('Your YouTube subscription')}>
-              <Icon name="subs" className={`size-5 ${ytSub ? 'text-brand' : ''}`} />
-              <span className="hidden sm:inline">{ytSub ? t('Subscribed') : t('Subscribe')}</span>
-            </button>
-          )}
         </div>
         <div className="-mx-3 flex w-[calc(100%+1.5rem)] gap-2 overflow-x-auto px-3 scrollbar-none sm:mx-0 sm:ml-auto sm:w-auto sm:px-0">
-          <div className="flex shrink-0 overflow-hidden rounded-full bg-raised">
-            <button className="flex h-9 items-center gap-2 px-4 text-sm font-medium hover:bg-raised-2" onClick={() => rate('like')} aria-label={t('Like')}>
-              <Icon name="like" className={`size-5 ${rating === 'like' ? 'text-brand' : ''}`} />
-              {d.likes ? compact(d.likes + (rating === 'like' ? 1 : 0)) : t('Like')}
-            </button>
-            <div className="my-2 w-px bg-[var(--line)]" />
-            <button className="flex h-9 items-center px-4 hover:bg-raised-2" onClick={() => rate('dislike')} aria-label={t('Dislike')}>
-              <Icon name="dislike" className={`size-5 ${rating === 'dislike' ? 'text-brand' : ''}`} />
-            </button>
-          </div>
+          {d.likes ? (
+            <div className="flex h-9 shrink-0 items-center gap-2 rounded-full bg-raised px-4 text-sm font-medium" title={t('Like')}>
+              <Icon name="like" className="size-5" /> {compact(d.likes)}
+            </div>
+          ) : null}
           <button className="btn shrink-0" onClick={share}>
             <Icon name="share" className="size-5" /> {t('Share')}
           </button>
@@ -228,9 +167,6 @@ function Info({ d }: { d: VideoDetails }) {
               <Icon name="download" className="size-5" /> {t('Download')}
             </button>
           )}
-          <button className="btn shrink-0" onClick={() => (account ? setPick(true) : toggleSaved(asItem))}>
-            <Icon name={saved && !account ? 'save' : 'saveOutline'} className="size-5" /> {account ? t('Save') : saved ? t('Saved') : t('Save')}
-          </button>
           <Dropdown
             button={(open) => (
               <button className="icon-btn size-9 shrink-0 bg-raised hover:bg-raised-2" onClick={open} aria-label={t('More actions')}>
@@ -240,17 +176,6 @@ function Info({ d }: { d: VideoDetails }) {
           >
             {(close) => (
               <>
-                {account && (
-                  <button
-                    className="menu-item"
-                    onClick={() => {
-                      toggleSaved(asItem);
-                      close();
-                    }}
-                  >
-                    <Icon name={saved ? 'save' : 'saveOutline'} className="size-5" /> {saved ? t('Remove from Saved') : t('Save for later')}
-                  </button>
-                )}
                 <VideoMenuItems v={asItem} close={close} />
               </>
             )}
@@ -296,7 +221,6 @@ function Info({ d }: { d: VideoDetails }) {
       {panel === 'transcript' && <Transcript id={d.id} />}
 
       {download && <DownloadDialog d={d} onClose={() => setDownload(false)} />}
-      {pick && <SaveToPlaylist videoId={d.id} onClose={() => setPick(false)} />}
     </div>
   );
 }
