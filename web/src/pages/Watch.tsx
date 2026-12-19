@@ -6,10 +6,10 @@ import { api } from '../lib/api';
 import type { CommentItem, VideoDetails, VideoItem } from '../lib/types';
 import { usePlayer } from '../player/state';
 import { useFeedFilter, useSettings, toast } from '../lib/store';
-import { Avatar, Dropdown, ErrorState, LoadMore, Modal, RichText, Spinner } from '../components/ui';
+import { Avatar, Dropdown, ErrorState, LoadMore, RichText, Spinner } from '../components/ui';
 import { VideoMenuItems, VideoRow, ChannelCard, PlaylistRowCard } from '../components/Cards';
 import { Icon } from '../components/Icons';
-import { bytes, channelUrl, clock, compact, watchUrl } from '../lib/format';
+import { channelUrl, clock, compact, watchUrl } from '../lib/format';
 import { useT, tr } from '../lib/i18n';
 import { useDocumentTitle } from '../lib/hooks';
 import { loadCaptions, type Cue } from '../player/captions';
@@ -114,7 +114,6 @@ function InfoSkeleton() {
 
 function Info({ d }: { d: VideoDetails }) {
   const t = useT();
-  const [download, setDownload] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [panel, setPanel] = useState<null | 'chapters' | 'transcript'>(null);
   const seek = usePlayer((s) => s.seek);
@@ -163,8 +162,8 @@ function Info({ d }: { d: VideoDetails }) {
             <Icon name="share" className="size-5" /> {t('Share')}
           </button>
           {!d.live && (
-            <button className="btn shrink-0" onClick={() => setDownload(true)}>
-              <Icon name="download" className="size-5" /> {t('Download')}
+            <button className={`btn shrink-0 ${panel === 'transcript' ? 'btn-primary' : ''}`} onClick={() => setPanel(panel === 'transcript' ? null : 'transcript')}>
+              <Icon name="search" className="size-5" /> {t('Search in video')}
             </button>
           )}
           <Dropdown
@@ -205,22 +204,16 @@ function Info({ d }: { d: VideoDetails }) {
         </button>
       </div>
 
-      <div className="mt-3 flex gap-2">
-        {d.chapters.length > 0 && (
+      {d.chapters.length > 0 && (
+        <div className="mt-3 flex gap-2">
           <button className={`chip flex items-center gap-1.5 ${panel === 'chapters' ? 'chip-active' : ''}`} onClick={() => setPanel(panel === 'chapters' ? null : 'chapters')}>
             <Icon name="chapters" className="size-4" /> {t('Chapters')} ({d.chapters.length})
           </button>
-        )}
-        {!d.live && (
-          <button className={`chip flex items-center gap-1.5 ${panel === 'transcript' ? 'chip-active' : ''}`} onClick={() => setPanel(panel === 'transcript' ? null : 'transcript')}>
-            <Icon name="search" className="size-4" /> {t('Search in video')}
-          </button>
-        )}
-      </div>
+        </div>
+      )}
       {panel === 'chapters' && <Chapters d={d} />}
       {panel === 'transcript' && <Transcript id={d.id} />}
 
-      {download && <DownloadDialog d={d} onClose={() => setDownload(false)} />}
     </div>
   );
 }
@@ -296,38 +289,6 @@ function Transcript({ id }: { id: string }) {
   );
 }
 
-function DownloadDialog({ d, onClose }: { d: VideoDetails; onClose: () => void }) {
-  const t = useT();
-  const q = useQuery({ queryKey: ['play', d.id], queryFn: () => api.play(d.id) });
-  return (
-    <Modal open onClose={onClose} title={t('Download')}>
-      {q.isLoading && <Spinner className="mx-auto" />}
-      {q.error && <p className="text-sm text-muted">{(q.error as Error).message}</p>}
-      <div className="-mx-2 flex flex-col">
-        {q.data?.downloads.map((o) => (
-          <a
-            key={o.id}
-            href={api.downloadUrl(d.id, o.id, d.title)}
-            download
-            onClick={() => {
-              toast(t('Download started'));
-              onClose();
-            }}
-            className="flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-raised-2"
-          >
-            <Icon name={o.kind === 'audio' ? 'audio' : 'hd'} className="size-5 text-muted" />
-            <span className="flex-1">{o.kind === 'audio' ? t('Audio only') : o.label}</span>
-            <span className="text-xs text-muted">
-              {o.ext.toUpperCase()} {bytes(o.size)}
-            </span>
-          </a>
-        ))}
-      </div>
-      <p className="mt-4 text-xs text-muted">{t('Only download videos you have the right to keep, as the law and YouTube’s terms allow.')}</p>
-    </Modal>
-  );
-}
-
 // --- Side column: playlist/queue and Up next ---------------------------------
 
 function Side({ d, list, loading }: { d?: VideoDetails; list?: string; loading: boolean }) {
@@ -364,6 +325,7 @@ function Side({ d, list, loading }: { d?: VideoDetails; list?: string; loading: 
         r.type === 'video' ? <VideoRow key={r.id} v={r} /> : r.type === 'playlist' ? <PlaylistRowCard key={r.id} p={r} compact /> : <ChannelCard key={r.id} c={r} row />,
       )}
       <LoadMore
+        endless
         hasMore={!!next}
         loading={moreLoading}
         onMore={async () => {
@@ -480,6 +442,7 @@ function Comments({ id, count }: { id: string; count?: string }) {
         ))}
       </div>
       <LoadMore
+        endless
         hasMore={!!next}
         loading={loading}
         onMore={async () => {

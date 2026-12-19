@@ -211,6 +211,27 @@ function playlistOf(info: any, currentId: string): VideoDetails['playlist'] {
   };
 }
 
+/** YouTube says "N/A" when it has no value. */
+const realText = (s?: string) => (s && s.trim() && s.trim() !== 'N/A' ? s : undefined);
+
+/**
+ * A video made by several channels has no owner avatar or subscriber count: they are in the
+ * "Collaborators" dialog. Takes the uploading channel's, or the first one's.
+ */
+function collaborator(owner: any, channelId?: string): { avatar?: string; subscribers?: string } | undefined {
+  const items: any[] = owner?.author?.endpoint?.payload?.panelLoadingStrategy?.inlineContent?.dialogViewModel?.customContent?.listViewModel?.listItems ?? [];
+  if (!items.length) return undefined;
+  const views = items.map((i) => i.listItemViewModel).filter(Boolean);
+  const idOf = (l: any) => JSON.stringify(l.title ?? {}).match(/"browseId":"(UC[\w-]{22})"/)?.[1];
+  const l = views.find((x) => channelId && idOf(x) === channelId) ?? views[0];
+  if (!l) return undefined;
+  const clean = (x: string) => x.replace(/[\u200e\u200f\u2066-\u2069]/g, '').trim();
+  const subtitle = clean(l.subtitle?.content ?? '');
+  const subscribers = subtitle.split('•').map((x: string) => x.trim()).find((x: string) => /\d/.test(x) && !x.startsWith('@'));
+  const avatar = JSON.stringify(l.leadingAccessory ?? {}).match(/https:[^"]+/)?.[0];
+  return { avatar, subscribers };
+}
+
 export async function details(lang: Lang, id: string, playlistId?: string): Promise<VideoDetails> {
   return cached(`details:${lang}:${id}:${playlistId ?? ''}`, 15 * 60 * 1000, async () => {
     const t = await yt(lang);
@@ -222,6 +243,7 @@ export async function details(lang: Lang, id: string, playlistId?: string): Prom
       throw new HttpError(404, info.playability_status?.reason || 'Video unavailable');
     }
     const owner = info.secondary_info?.owner;
+    const collab = collaborator(owner, b.channel_id);
     const related = collect(info.watch_next_feed ?? []).filter((i) => !(i.type === 'video' && i.short));
     return {
       id,
@@ -229,8 +251,8 @@ export async function details(lang: Lang, id: string, playlistId?: string): Prom
       description: text(info.secondary_info?.description) || b.short_description || '',
       channelId: b.channel_id || owner?.author?.id,
       channelName: b.author || text(owner?.author?.name),
-      channelAvatar: pickThumb(owner?.author?.thumbnails, 48),
-      subscribers: text(owner?.subscriber_count) || undefined,
+      channelAvatar: pickThumb(owner?.author?.thumbnails, 48) ?? collab?.avatar,
+      subscribers: realText(text(owner?.subscriber_count)) ?? collab?.subscribers,
       views: text(info.primary_info?.view_count?.short_view_count) || text(info.primary_info?.view_count?.view_count) || undefined,
       viewCount: b.view_count,
       likes: b.like_count,
@@ -243,18 +265,34 @@ export async function details(lang: Lang, id: string, playlistId?: string): Prom
       category: b.category,
       chapters: chaptersOf(info),
       related,
-      relatedNext: info.watch_next_feed && info.wn_has_continuation ? keep(info) : undefined,
+      relatedNext: info.watch_next_feed && info.wn_has_continuation ? keep({ video: id, lang }) : undefined,
       playlist: playlistOf(info, id),
       commentsCount: text(info.comments_entry_point_header?.comment_count) || undefined,
     };
   });
 }
 
+/**
+ * More "Up next" videos. Tokens hold only a video ID or YouTube's continuation string, so a
+ * cached video page can be shared by everyone without one visitor's scrolling moving another's.
+ */
 export async function moreRelated(token: string): Promise<Page> {
-  const info = take(token);
-  const feed = await info.getWatchNextContinuation();
-  const items = collect(feed ?? []).filter((i) => !(i.type === 'video' && i.short));
-  return { items, next: info.wn_has_continuation ? keep(info) : undefined };
+  const t: { video?: string; cont?: string; lang: Lang } = take(token);
+  const session = await yt(t.lang);
+  let cont = t.cont;
+  if (!cont && t.video) {
+    const r: any = await session.actions.execute('/next', { videoId: t.video });
+    const results = r.data?.contents?.twoColumnWatchNextResults?.secondaryResults?.secondaryResults?.results ?? [];
+    cont = JSON.stringify(results.at(-1)?.continuationItemRenderer ?? {}).match(/"token":"([^"]+)"/)?.[1];
+  }
+  if (!cont) return { items: [] };
+  const r: any = await session.actions.execute('/next', { continuation: cont, parse: true });
+  const action = (r.on_response_received_endpoints ?? []).find((a: any) => a.type === 'AppendContinuationItemsAction');
+  const contents: any[] = action?.contents ?? [];
+  const nextItem = contents.find((x) => x.type === 'ContinuationItem');
+  const items = collect(contents.filter((x) => x.type !== 'ContinuationItem')).filter((i) => !(i.type === 'video' && i.short));
+  const nextToken = nextItem?.endpoint?.payload?.token;
+  return { items, next: typeof nextToken === 'string' ? keep({ cont: nextToken, lang: t.lang }) : undefined };
 }
 
 // ---------------------------------------------------------------------------

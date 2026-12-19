@@ -61,7 +61,6 @@ export const api = {
   moreMix: (id: string, v: string) => req<{ items: VideoItem[] }>(`/v1/mix-more/${enc(id)}?v=${v}`),
   resolve: (url: string) => req<{ kind: 'video' | 'channel' | 'playlist'; id: string; playlistId?: string; t?: number }>(`/v1/resolve?url=${enc(url)}`),
   captionsUrl: (id: string, lang: string, auto: boolean) => `/v1/captions/${id}?lang=${enc(lang)}${auto ? '&auto=1' : ''}`,
-  downloadUrl: (id: string, f: string, title: string) => `/v1/download/${id}?f=${f}&title=${enc(title)}`,
 };
 
 export type { Item };

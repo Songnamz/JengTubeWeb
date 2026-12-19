@@ -21,7 +21,7 @@ in the Android and iPhone apps.
   chapters, seek-bar previews, SponsorBlock, picture-in-picture, theater mode, keyboard shortcuts,
   Media Session, loop and autoplay
 - Queue, playlists and mixes; a mini player that survives navigation
-- Comments with replies, transcripts with search, downloads (video up to 1080p via ffmpeg, or audio)
+- Comments with replies, search in what is said in a video (transcripts)
 - Channels with every tab, posts and sorting; Shorts are kept out of lists
 - English and Thai (follows the browser), light and dark themes (follow the system), installable PWA with a share target
 
@@ -58,7 +58,7 @@ cd web && npm install && npm run dev        # Vite on :5173, forwards /v1 to :80
 ```
 server/src/index.ts      routes, static files, SPA fallback
 server/src/yt.ts         YouTube: search, videos, streams, comments, channels, playlists, home categories
-server/src/media.ts      video proxy, HLS rewriting, DASH manifests, captions, downloads
+server/src/media.ts      video proxy, HLS rewriting, DASH manifests, captions
 server/src/normalize.ts  turns youtubei.js objects into plain items
 web/src/player/          the player, its controls, captions and state
 web/src/pages/           Home, Search, Watch, Channel, Playlist

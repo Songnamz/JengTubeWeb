@@ -92,43 +92,6 @@ app.get('/v1/captions/:id', async (c) => {
   return c.body(vtt, 200, { 'Content-Type': 'text/vtt; charset=utf-8', 'Cache-Control': 'private, max-age=3600' });
 });
 
-// ffmpeg is heavy: a few downloads at a time per visitor and overall.
-let running = 0;
-const perIp = new Map<string, number>();
-app.get('/v1/download/:id', async (c) => {
-  const id = c.req.param('id');
-  if (!isId(id)) throw new y.HttpError(400, 'Bad video id');
-  const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? 'local';
-  if (running >= 6 || (perIp.get(ip) ?? 0) >= 2) throw new y.HttpError(429, 'Too many downloads at once. Try again when one finishes.');
-  running++;
-  perIp.set(ip, (perIp.get(ip) ?? 0) + 1);
-  const done = () => {
-    running--;
-    const n = (perIp.get(ip) ?? 1) - 1;
-    n ? perIp.set(ip, n) : perIp.delete(ip);
-  };
-  try {
-    const res = await media.download(c, id, c.req.query('f') ?? '', c.req.query('title') ?? id);
-    if (!res.body) {
-      done();
-      return res;
-    }
-    let released = false;
-    const release = () => {
-      if (!released) {
-        released = true;
-        done();
-      }
-    };
-    c.req.raw.signal.addEventListener('abort', release);
-    const body = res.body.pipeThrough(new TransformStream({ flush: release }));
-    return new Response(body, { status: res.status, headers: res.headers });
-  } catch (e) {
-    done();
-    throw e;
-  }
-});
-
 app.get('/v1/comments/:id', async (c) => {
   const id = c.req.param('id');
   if (!isId(id)) throw new y.HttpError(400, 'Bad video id');

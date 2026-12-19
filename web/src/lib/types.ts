@@ -90,7 +90,6 @@ export interface Playback {
   captions: { lang: string; name: string; auto: boolean }[];
   audioLangs: { lang: string; name: string; default: boolean }[];
   storyboard?: Storyboard;
-  downloads: { id: string; label: string; kind: 'video' | 'audio'; ext: string; size?: number }[];
   expiresAt: number;
 }
 export interface CommentItem {

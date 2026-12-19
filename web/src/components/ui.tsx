@@ -49,11 +49,14 @@ export function Avatar({ src, name, className = 'size-9' }: { src?: string; name
 }
 
 /** Calls onMore when the sentinel scrolls into view. */
-/** Loads more by itself a few times, then asks, so the footer can be reached. */
-export function LoadMore({ onMore, loading, hasMore }: { onMore: () => void; loading?: boolean; hasMore?: boolean }) {
+/**
+ * Loads more as you scroll. On pages with a footer it does so a few times and then asks, so
+ * the footer can be reached; `endless` keeps loading (Up next, comments).
+ */
+export function LoadMore({ onMore, loading, hasMore, endless }: { onMore: () => void; loading?: boolean; hasMore?: boolean; endless?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const autoLoads = useRef(0);
-  const auto = autoLoads.current < 3;
+  const auto = endless || autoLoads.current < 3;
   useEffect(() => {
     if (!hasMore || loading || !auto) return;
     const io = new IntersectionObserver(

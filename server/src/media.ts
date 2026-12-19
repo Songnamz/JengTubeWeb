@@ -1,7 +1,5 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { LRUCache } from 'lru-cache';
-import { spawn } from 'node:child_process';
-import { Readable } from 'node:stream';
 import type { Context } from 'hono';
 import { HttpError, Streams, StreamFormat, streams } from './yt.js';
 
@@ -154,7 +152,6 @@ export async function playback(id: string, avoid: string[] = []) {
     translationLangs: st.translationLangs,
     audioLangs,
     storyboard: st.storyboard,
-    downloads: downloadOptions(st),
     expiresAt: st.expiresAt,
   };
 }
@@ -206,113 +203,4 @@ export function srv3ToVtt(xml: string): string {
   // Auto captions overlap (the next line appears while the last is still shown): end each at the next.
   for (let i = 0; i < cues.length - 1; i++) if (cues[i].end > cues[i + 1].start) cues[i].end = cues[i + 1].start;
   return 'WEBVTT\n\n' + cues.filter((c) => c.end > c.start).map((c) => `${vttTime(c.start)} --> ${vttTime(c.end)}\n${c.text}`).join('\n\n') + '\n';
-}
-
-// ---------------------------------------------------------------------------
-// Downloads: audio only or one file with picture and sound (joined by ffmpeg,
-// copied without re-encoding).
-// ---------------------------------------------------------------------------
-
-export interface DownloadOption {
-  id: string;
-  label: string;
-  kind: 'video' | 'audio';
-  ext: string;
-  size?: number;
-}
-
-function downloadOptions(st: Streams): DownloadOption[] {
-  if (st.live) return [];
-  const out: DownloadOption[] = [];
-  const audio = bestAudio(st, 'mp4');
-  const heights = [...new Set(st.adaptive.filter((f) => f.mime.startsWith('video/mp4') && f.mime.includes('avc1')).map((f) => f.height!))]
-    .filter(Boolean)
-    .sort((a, b) => b - a);
-  for (const h of heights) {
-    const v = st.adaptive.filter((f) => f.height === h && f.mime.includes('avc1')).sort((a, b) => b.bitrate - a.bitrate)[0];
-    out.push({ id: `v${v.itag}`, label: `${h}p`, kind: 'video', ext: 'mp4', size: (v.contentLength ?? 0) + (audio?.contentLength ?? 0) || undefined });
-  }
-  if (!heights.length)
-    for (const p of st.progressive) out.push({ id: `p${p.itag}`, label: p.quality ?? `${p.height}p`, kind: 'video', ext: 'mp4', size: p.contentLength });
-  if (audio) out.push({ id: `a${audio.itag}`, label: 'Audio (m4a)', kind: 'audio', ext: 'm4a', size: audio.contentLength });
-  return out;
-}
-
-function bestAudio(st: Streams, container: 'mp4' | 'webm'): StreamFormat | undefined {
-  return st.adaptive
-    .filter((f) => f.mime.startsWith(`audio/${container}`) && f.defaultAudio !== false)
-    .sort((a, b) => b.bitrate - a.bitrate)[0];
-}
-
-const safeName = (s: string) => s.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').trim().slice(0, 150) || 'video';
-
-const CHUNK = 5 * 1024 * 1024;
-
-/**
- * Reads a whole googlevideo file in 5 MB ranges. YouTube slows a single long request down to
- * real-time speed, while ranged requests come at full speed.
- */
-async function* chunks(f: StreamFormat, signal: AbortSignal): AsyncGenerator<Uint8Array> {
-  const total = f.contentLength;
-  for (let at = 0; total === undefined || at < total; at += CHUNK) {
-    const end = total === undefined ? at + CHUNK - 1 : Math.min(at + CHUNK, total) - 1;
-    let r: Response | undefined;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      r = await fetch(f.url, { headers: { 'User-Agent': UA, Range: `bytes=${at}-${end}` }, signal });
-      if (r.ok || r.status === 416) break;
-      await r.arrayBuffer().catch(() => {});
-      await new Promise((ok) => setTimeout(ok, 500 * (attempt + 1)));
-    }
-    if (!r || r.status === 416) return;
-    if (!r.ok) throw new Error(`Upstream ${r.status}`);
-    const buf = new Uint8Array(await r.arrayBuffer());
-    yield buf;
-    if (total === undefined && buf.length < CHUNK) return;
-  }
-}
-
-export async function download(c: Context, id: string, option: string, title: string): Promise<Response> {
-  const st = await streams(id);
-  const kind = option[0];
-  const itag = Number(option.slice(1));
-  const name = safeName(title);
-  const disp = (ext: string) => `attachment; filename="${encodeURIComponent(name)}.${ext}"; filename*=UTF-8''${encodeURIComponent(name)}.${ext}`;
-  const ac = new AbortController();
-  c.req.raw.signal.addEventListener('abort', () => ac.abort());
-
-  if (kind === 'a' || kind === 'p') {
-    const f = (kind === 'a' ? st.adaptive : st.progressive).find((x) => x.itag === itag);
-    if (!f) throw new HttpError(404, 'Format not found');
-    const h = new Headers({ 'Content-Type': kind === 'a' ? 'audio/mp4' : 'video/mp4', 'Content-Disposition': disp(kind === 'a' ? 'm4a' : 'mp4') });
-    if (f.contentLength) h.set('Content-Length', String(f.contentLength));
-    const body = Readable.from(chunks(f, ac.signal));
-    body.on('error', () => ac.abort());
-    return new Response(Readable.toWeb(body) as ReadableStream, { headers: h });
-  }
-
-  const v = st.adaptive.find((x) => x.itag === itag);
-  const a = bestAudio(st, 'mp4');
-  if (!v || !a) throw new HttpError(404, 'Format not found');
-  // Video and audio come in on pipes 3 and 4; the muxed file goes out on stdout.
-  const ff = spawn(
-    'ffmpeg',
-    ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:3', '-i', 'pipe:4', '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1'],
-    { stdio: ['ignore', 'pipe', 'ignore', 'pipe', 'pipe'] },
-  );
-  const stop = () => {
-    ac.abort();
-    ff.kill('SIGKILL');
-  };
-  ac.signal.addEventListener('abort', () => ff.kill('SIGKILL'));
-  ff.on('error', stop);
-  for (const [f, fd] of [[v, 3], [a, 4]] as const) {
-    const src = Readable.from(chunks(f, ac.signal));
-    const sink = ff.stdio[fd] as NodeJS.WritableStream & { on: any };
-    src.on('error', stop);
-    sink.on('error', () => {});
-    src.pipe(sink);
-  }
-  return new Response(Readable.toWeb(ff.stdout!) as ReadableStream, {
-    headers: { 'Content-Type': 'video/mp4', 'Content-Disposition': disp('mp4') },
-  });
 }

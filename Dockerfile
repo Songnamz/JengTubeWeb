@@ -16,7 +16,7 @@ RUN npx tsc -p . && npm prune --omit=dev
 
 # --- Runtime ---
 FROM node:22-alpine
-RUN apk add --no-cache ffmpeg tini
+RUN apk add --no-cache tini
 WORKDIR /app
 COPY --from=server /server/node_modules ./node_modules
 COPY --from=server /server/dist ./dist
