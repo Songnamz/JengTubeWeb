@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>JengTube</title>
+    <meta name="description" content="JengTube is a clean, fast, ad-free way to watch YouTube in your browser: subscriptions without an account, SponsorBlock, chapters, two subtitle languages, hidden words and blocked channels. In English and Thai." />
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <link rel="icon" type="image/png" sizes="120x120" href="/logo-120.png" />
+    <link rel="apple-touch-icon" href="/logo-512.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#0f0f0f" />
+    <meta property="og:title" content="JengTube" />
+    <meta property="og:description" content="A clean, fast, ad-free YouTube client for the web, Android and iPhone." />
+    <meta property="og:image" content="https://jengtube.songnam.xyz/logo-512.png" />
+    <meta property="og:url" content="https://jengtube.songnam.xyz/" />
+    <link rel="preconnect" href="https://i.ytimg.com" />
+    <link rel="preconnect" href="https://yt3.ggpht.com" />
+    <script>
+      try {
+        var s = JSON.parse(localStorage.getItem('jt-settings') || '{}').state || {};
+        var dark = s.theme === 'light' ? false : s.theme === 'dark' ? true : !matchMedia('(prefers-color-scheme: light)').matches;
+        document.documentElement.classList.toggle('dark', dark);
+        if (s.language === 'th') document.documentElement.lang = 'th';
+      } catch (e) { document.documentElement.classList.add('dark'); }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>
+      <main style="font-family:system-ui;max-width:640px;margin:40px auto;padding:0 20px;color:#ddd;background:#0f0f0f">
+        <h1>JengTube</h1>
+        <p>JengTube is a clean, ad-free way to watch YouTube videos. The web version needs JavaScript.</p>
+        <p><a href="/about.html">About JengTube</a> · <a href="/privacy.html">Privacy Policy</a> · <a href="/terms.html">Terms of Service</a></p>
+      </main>
+    </noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

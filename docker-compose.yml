@@ -1,0 +1,12 @@
+services:
+  jengtube:
+    build: .
+    image: jengtube-web
+    container_name: jengtube
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8092:8080"
+    env_file:
+      - path: .env
+        required: false
+    mem_limit: 768m
