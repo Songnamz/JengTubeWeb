@@ -814,9 +814,10 @@ export async function moreMix(lang: Lang, id: string, lastVideoId: string): Prom
 // ---------------------------------------------------------------------------
 // Home
 // ---------------------------------------------------------------------------
-const CATEGORY_QUERIES: Record<string, { en: string; th: string; filters?: SearchOpts }> = {
+const CATEGORY_QUERIES: Record<string, { en: string; th: string; filters?: SearchOpts; thaiOnly?: boolean }> = {
   gaming: { en: 'gaming videos', th: 'แคสเกม', filters: { date: 'week', sort: 'views' } },
-  news: { en: 'news today', th: 'ข่าววันนี้', filters: { date: 'today' } },
+  // Thai news only, whatever the site language.
+  news: { en: 'ข่าววันนี้', th: 'ข่าววันนี้', filters: { date: 'today', sort: 'views' }, thaiOnly: true },
   movies: { en: 'new movie trailers', th: 'ตัวอย่างหนังใหม่', filters: { date: 'month', sort: 'views' } },
   live: { en: 'live now', th: 'ไลฟ์สด', filters: { type: 'video', features: ['live'] } },
   podcasts: { en: 'podcast full episode', th: 'พอดแคสต์', filters: { date: 'month', duration: 'long' } },
@@ -832,9 +833,11 @@ export async function category(lang: Lang, id: string): Promise<Page> {
   const c = CATEGORY_QUERIES[id];
   if (!c) throw new HttpError(404, 'Unknown category');
   const page = await search(lang, c[lang], { type: 'video', ...c.filters });
-  if (c.filters?.sort !== 'views') return page;
+  let items = page.items;
+  // Only videos with a Thai title, so news from other countries is left out.
+  if (c.thaiOnly) items = items.filter((i) => 'title' in i && /[\u0E00-\u0E7F]/.test(i.title));
   // YouTube's view-count sort is only loose now, so the page is put in order here too.
-  const items = [...page.items].sort((a, b) => viewCount(b) - viewCount(a));
+  if (c.filters?.sort === 'views') items = [...items].sort((a, b) => viewCount(b) - viewCount(a));
   return { ...page, items };
 }
 
