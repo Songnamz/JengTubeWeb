@@ -74,6 +74,8 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   setDetails: (details) => set({ details }),
   next: (auto = false) => {
     const s = get();
+    // Autoplay off: a video that ends stays put, in a playlist too (unless it repeats the playlist).
+    if (!auto && s.loop !== 'all') return undefined;
     if (s.queue.length) {
       let i: number;
       if (s.shuffle) {
