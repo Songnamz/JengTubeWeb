@@ -14,6 +14,7 @@ const CATEGORIES = [
   ['movies', 'Movies'],
   ['live', 'Live'],
   ['podcasts', 'Podcasts'],
+  ['thai_music', 'Thai Hits'],
 ] as const;
 
 function Category({ id }: { id: string }) {

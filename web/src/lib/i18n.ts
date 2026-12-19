@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { useSettings } from './store';
 import thIos from '../th-ios.json';
 import thWeb from '../th-web.json';
@@ -16,7 +17,8 @@ export function tr(key: string, ...args: (string | number)[]): string {
   return fill(lang === 'th' ? TH[key] ?? key : key, args);
 }
 
+/** A stable translate function: it only changes when the language does, so it is safe in effect deps. */
 export function useT() {
   const lang = useSettings((s) => s.language);
-  return (key: string, ...args: (string | number)[]) => fill(lang === 'th' ? TH[key] ?? key : key, args);
+  return useCallback((key: string, ...args: (string | number)[]) => fill(lang === 'th' ? TH[key] ?? key : key, args), [lang]);
 }

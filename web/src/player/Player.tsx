@@ -101,7 +101,6 @@ function PlayerView({ mini }: Props) {
 
   const [pb, setPb] = useState<Playback>();
   const [engine, setEngine] = useState<Engine>(settings.playerMode === 'youtube' ? 'embed' : 'shaka');
-  const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [playing, setPlaying] = useState(false);
   const [buffering, setBuffering] = useState(false);
@@ -158,7 +157,6 @@ function PlayerView({ mini }: Props) {
     let cancelled = false;
     const video = videoRef.current!;
     setPb(undefined);
-    setError(undefined);
     setLoading(true);
     setEnded(false);
     setTime(0);
@@ -192,7 +190,6 @@ function PlayerView({ mini }: Props) {
       } catch (e: any) {
         if (cancelled) return;
         logError('play', `${now.id}: ${e.message}`);
-        setError(e.message);
         setEngine('embed');
         setLoading(false);
         return;
@@ -258,7 +255,6 @@ function PlayerView({ mini }: Props) {
           logError('load', `${now.id} ${eng}: ${e?.message ?? e?.code ?? e}`);
         }
       }
-      setError('fallback');
       setEngine('embed');
       setLoading(false);
     })();
@@ -316,7 +312,6 @@ function PlayerView({ mini }: Props) {
       shakaRef.current?.unload().catch(() => {});
       setEmbedAt(at);
       setEngine('embed');
-      setError('fallback');
     };
   }, [pb, now.id]);
 
@@ -460,7 +455,7 @@ function PlayerView({ mini }: Props) {
           if (ytRef.current?.getCurrentTime && ytRef.current.getPlayerState?.() === 1) tickRef.current();
         }, 250);
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => logError('embed', e.message));
     return () => {
       alive = false;
       clearInterval(timer);
@@ -768,10 +763,6 @@ function PlayerView({ mini }: Props) {
               <Icon name={flash.icon} className="size-9" />
             </div>
           </div>
-        )}
-
-        {error && engine === 'embed' && !mini && settings.playerMode !== 'youtube' && (
-          <div className="pointer-events-none absolute left-2 top-2 rounded bg-black/70 px-2 py-1 text-xs text-white/80">{t('Playing with YouTube’s player')}</div>
         )}
 
         {ended && !mini && (

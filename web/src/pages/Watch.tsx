@@ -259,13 +259,18 @@ function Transcript({ id }: { id: string }) {
     api
       .play(id)
       .then((pb) => {
-        const c = pb.captions.find((x) => !x.auto && x.lang.startsWith(lang)) ?? pb.captions.find((x) => !x.auto) ?? pb.captions[0];
-        if (!c) throw new Error(t('This video has no captions'));
+        // Search what is said: auto captions are in the spoken language, so prefer manual ones in
+        // that language, then the auto ones, then manual ones in the site's language.
+        const auto = pb.captions.find((x) => x.auto);
+        const spoken = auto?.lang.split('-')[0];
+        const manual = pb.captions.filter((x) => !x.auto);
+        const c = (spoken && manual.find((x) => x.lang.split('-')[0] === spoken)) || auto || manual.find((x) => x.lang.startsWith(lang)) || pb.captions[0];
+        if (!c) throw new Error(tr('This video has no captions'));
         return loadCaptions(id, c.lang, c.auto);
       })
       .then(setCues)
       .catch((e) => setErr(e.message));
-  }, [id, lang, t]);
+  }, [id, lang]);
   const hits = useMemo(() => {
     if (!cues) return [];
     const w = q.trim().toLowerCase();

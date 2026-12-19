@@ -785,12 +785,41 @@ const CATEGORY_QUERIES: Record<string, { en: string; th: string; filters?: Searc
 };
 
 export async function category(lang: Lang, id: string): Promise<Page> {
+  if (id === 'thai_music') return thaiChart(lang);
   const c = CATEGORY_QUERIES[id];
   if (!c) throw new HttpError(404, 'Unknown category');
   return search(lang, c[lang], { type: 'video', ...c.filters });
 }
 
-/** "For you": related videos of a few watched videos plus new uploads from followed channels, interleaved. */
+// YouTube's own weekly chart: "Top 100 music videos in Thailand". The ID is read from the
+// YouTube Music charts page, so a new one is picked up; this one is the fallback.
+const THAI_CHART_FALLBACK = 'PL4fGSI1pDJn5J-6eohuDgVr8lTdRpcVQo';
+
+async function thaiChartId(): Promise<string> {
+  return cached('thai-chart-id', 24 * 60 * 60 * 1000, async () => {
+    try {
+      const r: any = await (await yt('th')).actions.execute('/browse', { client: 'YTMUSIC', browseId: 'FEmusic_charts', formData: { selectedValues: ['TH'] } });
+      const found: { title: string; id: string }[] = [];
+      const walk = (o: any) => {
+        if (!o || typeof o !== 'object') return;
+        const m = o.musicTwoRowItemRenderer;
+        const id = m?.navigationEndpoint?.browseEndpoint?.browseId;
+        if (typeof id === 'string' && id.startsWith('VLPL')) found.push({ title: m.title?.runs?.[0]?.text ?? '', id: id.slice(2) });
+        for (const v of Object.values(o)) walk(v);
+      };
+      walk(r.data);
+      // The 100-entry weekly chart, rather than the daily one.
+      return (found.find((f) => /100/.test(f.title)) ?? found[found.length - 1])?.id ?? THAI_CHART_FALLBACK;
+    } catch {
+      return THAI_CHART_FALLBACK;
+    }
+  });
+}
+
+async function thaiChart(lang: Lang): Promise<Page> {
+  const pl = await playlist(lang, await thaiChartId());
+  return { items: pl.items, next: pl.next };
+}
 
 // ---------------------------------------------------------------------------
 // Links
