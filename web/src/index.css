@@ -38,7 +38,6 @@
 }
 
 @utility bg-base { background-color: var(--bg); }
-@utility bg-glass { background-color: color-mix(in srgb, var(--bg) 97%, transparent); }
 @utility bg-raised { background-color: var(--bg-2); }
 @utility bg-raised-2 { background-color: var(--bg-3); }
 @utility text-base-fg { color: var(--fg); }

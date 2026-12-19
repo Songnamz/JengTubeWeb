@@ -80,7 +80,7 @@ export default function Channel() {
           </div>
         </div>
       </div>
-      <div className="sticky top-14 z-20 -mx-3 flex gap-1 overflow-x-auto border-b border-line bg-glass px-3 backdrop-blur scrollbar-none md:-mx-6 md:px-6">
+      <div className="sticky top-14 z-20 -mx-3 flex gap-1 overflow-x-auto border-b border-line bg-base px-3 scrollbar-none md:-mx-6 md:px-6">
         {tabs.map((x) => (
           <button key={x} className={`shrink-0 border-b-2 px-4 py-3 text-sm font-medium ${current === x ? 'border-[var(--fg)]' : 'border-transparent text-muted hover:text-[var(--fg)]'}`} onClick={() => setTab(x)}>
             {t(TAB_LABELS[x])}

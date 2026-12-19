@@ -39,7 +39,7 @@ export default function Home() {
   };
   return (
     <div>
-      <div className="sticky top-14 z-20 -mx-3 mb-4 flex gap-3 overflow-x-auto bg-glass px-3 py-3 backdrop-blur scrollbar-none md:-mx-6 md:px-6">
+      <div className="sticky top-14 z-20 -mx-3 mb-4 flex gap-3 overflow-x-auto bg-base px-3 py-3 scrollbar-none md:-mx-6 md:px-6">
         {CATEGORIES.map(([id, label]) => (
           <button key={id} className={`chip ${cat === id ? 'chip-active' : ''}`} onClick={() => pick(id)}>
             {t(label)}
@@ -47,12 +47,6 @@ export default function Home() {
         ))}
       </div>
       <Category key={cat} id={cat} />
-      <footer className="mt-10 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted md:hidden">
-        <a href="/about.html" className="hover:underline">{t('About')}</a>
-        <a href="/privacy.html" className="hover:underline">{t('Privacy')}</a>
-        <a href="/terms.html" className="hover:underline">{t('Terms')}</a>
-        <span className="w-full text-center">{t('Not affiliated with YouTube or Google.')}</span>
-      </footer>
     </div>
   );
 }

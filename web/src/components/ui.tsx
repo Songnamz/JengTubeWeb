@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icons';
 import { useToasts } from '../lib/store';
-import { useT } from '../lib/i18n';
+import { tr, useT } from '../lib/i18n';
 
 export function Spinner({ className = '' }: { className?: string }) {
   return <div className={`size-8 animate-spin rounded-full border-[3px] border-[var(--bg-3)] border-t-brand ${className}`} />;
@@ -49,18 +49,36 @@ export function Avatar({ src, name, className = 'size-9' }: { src?: string; name
 }
 
 /** Calls onMore when the sentinel scrolls into view. */
+/** Loads more by itself a few times, then asks, so the footer can be reached. */
 export function LoadMore({ onMore, loading, hasMore }: { onMore: () => void; loading?: boolean; hasMore?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  const autoLoads = useRef(0);
+  const auto = autoLoads.current < 3;
   useEffect(() => {
-    if (!hasMore || loading) return;
-    const io = new IntersectionObserver((e) => e[0].isIntersecting && onMore(), { rootMargin: '800px' });
+    if (!hasMore || loading || !auto) return;
+    const io = new IntersectionObserver(
+      (e) => {
+        if (!e[0].isIntersecting) return;
+        autoLoads.current++;
+        onMore();
+      },
+      { rootMargin: '800px' },
+    );
     if (ref.current) io.observe(ref.current);
     return () => io.disconnect();
-  }, [onMore, loading, hasMore]);
+  }, [onMore, loading, hasMore, auto]);
   if (!hasMore) return null;
   return (
     <div ref={ref} className="flex justify-center py-6">
-      {loading && <Spinner />}
+      {loading ? (
+        <Spinner />
+      ) : (
+        !auto && (
+          <button className="btn" onClick={onMore}>
+            {tr('Show more')}
+          </button>
+        )
+      )}
     </div>
   );
 }

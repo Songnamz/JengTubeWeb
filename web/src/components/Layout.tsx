@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Icon } from './Icons';
 import { api } from '../lib/api';
 import { useSettings, toast } from '../lib/store';
@@ -153,11 +153,11 @@ function Logo() {
   );
 }
 
-function Header({ onMenu }: { onMenu: () => void }) {
+function Header() {
   const t = useT();
   const [mobileSearch, setMobileSearch] = useState(false);
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-2 bg-glass px-2 backdrop-blur md:gap-4 md:px-4">
+    <header className="sticky top-0 z-30 flex h-14 items-center gap-2 bg-base px-2 md:gap-4 md:px-4">
       {mobileSearch ? (
         <>
           <button className="icon-btn" onClick={() => setMobileSearch(false)} aria-label={t('Back')}>
@@ -167,9 +167,6 @@ function Header({ onMenu }: { onMenu: () => void }) {
         </>
       ) : (
         <>
-          <button className="icon-btn hidden md:inline-flex" onClick={onMenu} aria-label={t('Menu')}>
-            <Icon name="menu" />
-          </button>
           <Logo />
           <div className="mx-auto hidden w-full max-w-2xl md:block">
             <SearchBox />
@@ -185,61 +182,34 @@ function Header({ onMenu }: { onMenu: () => void }) {
   );
 }
 
-function SideLink({ to, icon, label, compact }: { to: string; icon: string; label: string; compact?: boolean }) {
-  return (
-    <NavLink
-      to={to}
-      end={to === '/'}
-      className={({ isActive }) =>
-        compact
-          ? `flex flex-col items-center gap-1 rounded-lg py-4 text-[10px] hover:bg-raised ${isActive ? 'font-semibold' : ''}`
-          : `flex items-center gap-5 rounded-lg px-3 py-2 text-sm hover:bg-raised ${isActive ? 'bg-raised font-semibold' : ''}`
-      }
-    >
-      <Icon name={icon} className="size-6" />
-      <span className="truncate">{label}</span>
-    </NavLink>
-  );
-}
-
-function Sidebar({ open }: { open: boolean }) {
+function Footer() {
   const t = useT();
-  if (!open)
-    return (
-      <nav className="sticky top-14 hidden h-[calc(100vh-56px)] w-[72px] shrink-0 flex-col gap-1 px-1 md:flex">
-        <SideLink compact to="/" icon="home" label={t('Home')} />
-      </nav>
-    );
   return (
-    <nav className="sticky top-14 hidden h-[calc(100vh-56px)] w-60 shrink-0 flex-col overflow-y-auto px-3 pb-6 scrollbar-none hover:[scrollbar-width:thin] md:flex">
-      <SideLink to="/" icon="home" label={t('Home')} />
-      <div className="mt-4 border-t border-line px-3 pt-4 text-xs leading-5 text-muted">
-        <a href="/about.html" className="mr-2 hover:underline">
-          {t('About')}
-        </a>
-        <a href="/privacy.html" className="mr-2 hover:underline">
-          {t('Privacy')}
-        </a>
-        <a href="/terms.html" className="hover:underline">
-          {t('Terms')}
-        </a>
-        <p className="mt-2">{t('Not affiliated with YouTube or Google.')}</p>
-      </div>
-    </nav>
+    <footer className="mt-12 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted">
+      <a href="/about.html" className="hover:underline">
+        {t('About')}
+      </a>
+      <a href="/privacy.html" className="hover:underline">
+        {t('Privacy')}
+      </a>
+      <a href="/terms.html" className="hover:underline">
+        {t('Terms')}
+      </a>
+      <span className="w-full text-center">{t('Not affiliated with YouTube or Google.')}</span>
+    </footer>
   );
 }
 
 export function Layout({ children }: { children: ReactNode }) {
   const loc = useLocation();
   const watch = loc.pathname === '/watch';
-  const [side, setSide] = useState(() => window.innerWidth >= 1280);
   return (
     <div className="min-h-screen">
-      <Header onMenu={() => setSide((s) => !s)} />
-      <div className="flex">
-        {!watch && <Sidebar open={side} />}
-        <main className={`min-w-0 flex-1 pb-[calc(96px+env(safe-area-inset-bottom))] md:pb-24 ${watch ? '' : 'px-3 md:px-6'}`}>{children}</main>
-      </div>
+      <Header />
+      <main className={`min-w-0 pb-[calc(96px+env(safe-area-inset-bottom))] md:pb-24 ${watch ? '' : 'px-3 md:px-6'}`}>
+        {children}
+        {!watch && <Footer />}
+      </main>
     </div>
   );
 }
