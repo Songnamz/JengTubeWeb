@@ -361,7 +361,7 @@ function Side({ d, list, loading }: { d?: VideoDetails; list?: string; loading: 
           </div>
         ))}
       {related.map((r) =>
-        r.type === 'video' ? <VideoRow key={r.id} v={r} /> : r.type === 'playlist' ? <PlaylistRowCard key={r.id} p={r} /> : <ChannelCard key={r.id} c={r} row />,
+        r.type === 'video' ? <VideoRow key={r.id} v={r} /> : r.type === 'playlist' ? <PlaylistRowCard key={r.id} p={r} compact /> : <ChannelCard key={r.id} c={r} row />,
       )}
       <LoadMore
         hasMore={!!next}

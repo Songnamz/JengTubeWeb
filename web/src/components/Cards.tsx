@@ -226,13 +226,13 @@ export function ItemGrid({ items, list, rows }: { items: Item[]; list?: string; 
   );
 }
 
-export function PlaylistRowCard({ p }: { p: PlaylistItem }) {
+export function PlaylistRowCard({ p, compact }: { p: PlaylistItem; compact?: boolean }) {
   const t = useT();
   const to = p.mix && p.firstVideoId ? watchUrl(p.firstVideoId, { list: p.id }) : `/playlist?list=${p.id}`;
   return (
     <Link to={to} className="group flex gap-2">
-      <div className="relative w-[45%] max-w-[360px] shrink-0 sm:w-64 md:w-[360px]">
-        <div className="relative aspect-video overflow-hidden rounded-xl bg-raised">
+      <div className={`relative shrink-0 ${compact ? 'w-40' : 'w-[45%] max-w-[360px] sm:w-64 md:w-[360px]'}`}>
+        <div className={`relative aspect-video overflow-hidden bg-raised ${compact ? 'rounded-lg' : 'rounded-xl'}`}>
           {p.thumbnail && <img src={p.thumbnail} alt="" loading="lazy" className="size-full object-cover" />}
           <span className="absolute bottom-1.5 right-1.5 flex items-center gap-1 rounded bg-black/80 px-1.5 py-0.5 text-xs font-medium text-white">
             <Icon name={p.mix ? 'mix' : 'playlist'} className="size-3.5" /> {p.mix ? t('Mix') : p.count}
@@ -240,8 +240,8 @@ export function PlaylistRowCard({ p }: { p: PlaylistItem }) {
         </div>
       </div>
       <div className="min-w-0 py-0.5">
-        <h3 className="line-clamp-2 font-semibold md:text-lg">{p.title}</h3>
-        <div className="mt-1 text-xs text-muted md:text-sm">{[p.channelName, p.mix ? t('Mix') : t('Playlist')].filter(Boolean).join(' • ')}</div>
+        <h3 className={`line-clamp-2 font-semibold ${compact ? 'text-sm' : 'md:text-lg'}`}>{p.title}</h3>
+        <div className={`mt-1 text-xs text-muted ${compact ? '' : 'md:text-sm'}`}>{[p.channelName, p.mix ? t('Mix') : t('Playlist')].filter(Boolean).join(' • ')}</div>
       </div>
     </Link>
   );

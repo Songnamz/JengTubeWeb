@@ -566,8 +566,50 @@ function PlayerView({ mini }: Props) {
       const el = e.target as HTMLElement;
       if (el.closest('input, textarea, select, [contenteditable="true"]') || e.ctrlKey || e.metaKey || e.altKey) return;
       const v = videoRef.current;
-      if (!v || engine === 'embed') return;
+      if (!v) return;
       let handled = true;
+      // YouTube's embedded player: the shortcuts that work through its API.
+      if (engine === 'embed') {
+        const c = ctl();
+        const jump = (d: number) => c.seek(Math.max(0, c.time() + d));
+        switch (e.key) {
+          case ' ':
+          case 'k':
+            if (el.closest('button') && e.key === ' ') return;
+            if (c.paused()) c.play();
+            else c.pause();
+            break;
+          case 'j':
+            jump(-10);
+            break;
+          case 'l':
+            jump(10);
+            break;
+          case 'ArrowLeft':
+            jump(-5);
+            break;
+          case 'ArrowRight':
+            jump(5);
+            break;
+          case 'f':
+            toggleFullscreen();
+            break;
+          case 't':
+            settings.set({ theater: !useSettings.getState().theater });
+            break;
+          case 'N':
+            usePlayer.getState().next(true);
+            break;
+          case 'P':
+            usePlayer.getState().prev();
+            break;
+          default:
+            if (/^[0-9]$/.test(e.key) && c.duration()) c.seek((c.duration() * Number(e.key)) / 10);
+            else handled = false;
+        }
+        if (handled) e.preventDefault();
+        return;
+      }
       switch (e.key) {
         case ' ':
         case 'k':
@@ -630,7 +672,7 @@ function PlayerView({ mini }: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mini, engine, togglePlay, seekBy, toggleFullscreen, togglePip, poke, pb, settings]);
+  }, [mini, engine, togglePlay, seekBy, toggleFullscreen, togglePip, poke, pb, settings, ctl]);
 
   // Double-tap the sides on touch screens to jump 10 seconds.
   const lastTap = useRef<{ at: number; x: number }>({ at: 0, x: 0 });

@@ -7,6 +7,7 @@ import { ErrorState, LoadMore } from '../components/ui';
 import { useT } from '../lib/i18n';
 
 const CATEGORIES = [
+  ['thai_music', 'Thai Hits'],
   ['popular', 'Popular'],
   ['music', 'Music'],
   ['gaming', 'Gaming'],
@@ -14,8 +15,10 @@ const CATEGORIES = [
   ['movies', 'Movies'],
   ['live', 'Live'],
   ['podcasts', 'Podcasts'],
-  ['thai_music', 'Thai Hits'],
 ] as const;
+
+// The chip you picked is kept while you move around the site; a fresh page load starts on Thai Hits.
+let lastCategory: string = CATEGORIES[0][0];
 
 function Category({ id }: { id: string }) {
   const filter = useFeedFilter({ recommendations: true });
@@ -24,7 +27,7 @@ function Category({ id }: { id: string }) {
   if (q.error) return <ErrorState error={q.error} retry={() => q.refetch()} />;
   return (
     <>
-      <ItemGrid items={filter(q.items)} />
+      <ItemGrid items={filter(q.items)} list={q.data?.pages[0]?.list} />
       <LoadMore onMore={() => q.fetchNextPage()} loading={q.isFetchingNextPage} hasMore={q.hasNextPage} />
     </>
   );
@@ -33,10 +36,10 @@ function Category({ id }: { id: string }) {
 export default function Home() {
   const t = useT();
   useDocumentTitle();
-  const [cat, setCat] = useState<string>(() => CATEGORIES.some(([id]) => id === sessionStorage.getItem('jt-home-cat')) ? sessionStorage.getItem('jt-home-cat')! : 'popular');
+  const [cat, setCat] = useState(lastCategory);
   const pick = (c: string) => {
     setCat(c);
-    sessionStorage.setItem('jt-home-cat', c);
+    lastCategory = c;
   };
   return (
     <div>

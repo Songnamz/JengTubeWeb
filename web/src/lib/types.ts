@@ -38,6 +38,8 @@ export type Item = VideoItem | ChannelItem | PlaylistItem;
 export interface Page<T = Item> {
   items: T[];
   next?: string;
+  /** Set when the page is a playlist: its videos play as that playlist, in order. */
+  list?: string;
 }
 export interface Chapter {
   title: string;

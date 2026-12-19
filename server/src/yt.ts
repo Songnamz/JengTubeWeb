@@ -74,6 +74,8 @@ export class HttpError extends Error {
 export interface Page<T = Item> {
   items: T[];
   next?: string;
+  /** Set when the page is a playlist: its videos play as that playlist, in order. */
+  list?: string;
 }
 
 const pageOf = (feed: any, items?: Item[]): Page => ({
@@ -817,8 +819,9 @@ async function thaiChartId(): Promise<string> {
 }
 
 async function thaiChart(lang: Lang): Promise<Page> {
-  const pl = await playlist(lang, await thaiChartId());
-  return { items: pl.items, next: pl.next };
+  const id = await thaiChartId();
+  const pl = await playlist(lang, id);
+  return { items: pl.items, next: pl.next, list: id };
 }
 
 // ---------------------------------------------------------------------------
