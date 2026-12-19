@@ -815,28 +815,49 @@ export async function moreMix(lang: Lang, id: string, lastVideoId: string): Prom
 // Home
 // ---------------------------------------------------------------------------
 const CATEGORY_QUERIES: Record<string, { en: string; th: string; filters?: SearchOpts }> = {
-  music: { en: 'new music videos', th: 'เพลงใหม่ล่าสุด', filters: { date: 'week' } },
-  gaming: { en: 'gaming videos', th: 'แคสเกม', filters: { date: 'week' } },
+  gaming: { en: 'gaming videos', th: 'แคสเกม', filters: { date: 'week', sort: 'views' } },
   news: { en: 'news today', th: 'ข่าววันนี้', filters: { date: 'today' } },
-  movies: { en: 'new movie trailers', th: 'ตัวอย่างหนังใหม่', filters: { date: 'month' } },
+  movies: { en: 'new movie trailers', th: 'ตัวอย่างหนังใหม่', filters: { date: 'month', sort: 'views' } },
   live: { en: 'live now', th: 'ไลฟ์สด', filters: { type: 'video', features: ['live'] } },
   podcasts: { en: 'podcast full episode', th: 'พอดแคสต์', filters: { date: 'month', duration: 'long' } },
-  popular: { en: 'popular videos this week', th: 'คลิปมาแรงวันนี้', filters: { date: 'week' } },
+  popular: { en: 'popular videos this week', th: 'คลิปมาแรงวันนี้', filters: { date: 'week', sort: 'views' } },
 };
 
+// YouTube's Trending page (and its Music/Gaming/Movies tabs) is gone, so Popular, Gaming and
+// Movies are searches sorted by views within their date window. The two music chips play
+// YouTube Music's charts for Thailand.
 export async function category(lang: Lang, id: string): Promise<Page> {
-  if (id === 'thai_music') return thaiChart(lang);
+  if (id === 'thai_music') return chart(lang, 'weekly');
+  if (id === 'music') return chart(lang, 'trending');
   const c = CATEGORY_QUERIES[id];
   if (!c) throw new HttpError(404, 'Unknown category');
-  return search(lang, c[lang], { type: 'video', ...c.filters });
+  const page = await search(lang, c[lang], { type: 'video', ...c.filters });
+  if (c.filters?.sort !== 'views') return page;
+  // YouTube's view-count sort is only loose now, so the page is put in order here too.
+  const items = [...page.items].sort((a, b) => viewCount(b) - viewCount(a));
+  return { ...page, items };
 }
 
-// YouTube's own weekly chart: "Top 100 music videos in Thailand". The ID is read from the
-// YouTube Music charts page, so a new one is picked up; this one is the fallback.
-const THAI_CHART_FALLBACK = 'PL4fGSI1pDJn5J-6eohuDgVr8lTdRpcVQo';
+const UNITS: Record<string, number> = { k: 1e3, m: 1e6, b: 1e9, พัน: 1e3, หมื่น: 1e4, แสน: 1e5, ล้าน: 1e6 };
 
-async function thaiChartId(): Promise<string> {
-  return cached('thai-chart-id', 24 * 60 * 60 * 1000, async () => {
+/** "1.2M views" or "การดู 1.2 ล้าน ครั้ง" as a number; 0 when there is none. */
+function viewCount(i: object): number {
+  const v = 'views' in i && typeof i.views === 'string' ? i.views : '';
+  const m = v.replace(/,/g, '').match(/([\d.]+)\s*(k|m|b|พัน|หมื่น|แสน|ล้าน)?/i);
+  return m ? parseFloat(m[1]) * (UNITS[m[2]?.toLowerCase() ?? ''] ?? 1) : 0;
+}
+
+type Chart = 'weekly' | 'trending';
+
+// The IDs are read from the YouTube Music charts page, so new ones are picked up; these are
+// the fallbacks. weekly: "Top 100 music videos in Thailand". trending: "Top 20 trending in Thailand".
+const CHART_FALLBACK: Record<Chart, string> = {
+  weekly: 'PL4fGSI1pDJn5J-6eohuDgVr8lTdRpcVQo',
+  trending: 'OLAK5uy_l-TgCAcBLGwHvtgi7VLKE-CmdRq4PsIIg',
+};
+
+async function chartIds(): Promise<Record<Chart, string>> {
+  return cached('th-chart-ids', 24 * 60 * 60 * 1000, async () => {
     try {
       const r: any = await (await yt('th')).actions.execute('/browse', { client: 'YTMUSIC', browseId: 'FEmusic_charts', formData: { selectedValues: ['TH'] } });
       const found: { title: string; id: string }[] = [];
@@ -844,20 +865,24 @@ async function thaiChartId(): Promise<string> {
         if (!o || typeof o !== 'object') return;
         const m = o.musicTwoRowItemRenderer;
         const id = m?.navigationEndpoint?.browseEndpoint?.browseId;
-        if (typeof id === 'string' && id.startsWith('VLPL')) found.push({ title: m.title?.runs?.[0]?.text ?? '', id: id.slice(2) });
+        if (typeof id === 'string' && /^VL(PL|OLAK)/.test(id)) found.push({ title: m.title?.runs?.[0]?.text ?? '', id: id.slice(2) });
         for (const v of Object.values(o)) walk(v);
       };
       walk(r.data);
-      // The 100-entry weekly chart, rather than the daily one.
-      return (found.find((f) => /100/.test(f.title)) ?? found[found.length - 1])?.id ?? THAI_CHART_FALLBACK;
+      const pl = found.filter((f) => f.id.startsWith('PL'));
+      return {
+        // The 100-entry weekly chart, rather than the daily one.
+        weekly: (pl.find((f) => /100/.test(f.title)) ?? pl[pl.length - 1])?.id ?? CHART_FALLBACK.weekly,
+        trending: found.find((f) => f.id.startsWith('OLAK'))?.id ?? CHART_FALLBACK.trending,
+      };
     } catch {
-      return THAI_CHART_FALLBACK;
+      return CHART_FALLBACK;
     }
   });
 }
 
-async function thaiChart(lang: Lang): Promise<Page> {
-  const id = await thaiChartId();
+async function chart(lang: Lang, which: Chart): Promise<Page> {
+  const id = (await chartIds())[which];
   const pl = await playlist(lang, id);
   return { items: pl.items, next: pl.next, list: id };
 }
