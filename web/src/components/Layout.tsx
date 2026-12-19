@@ -107,7 +107,7 @@ function SearchBox({ onDone, autoFocus }: { onDone?: () => void; autoFocus?: boo
               input.current?.blur();
             }
           }}
-          placeholder={t('Search or paste a YouTube link')}
+          placeholder={t('Search')}
           className="h-full min-w-0 flex-1 bg-transparent px-4 text-[15px] outline-none"
           enterKeyHint="search"
           aria-label={t('Search')}
