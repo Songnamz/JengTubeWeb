@@ -38,50 +38,84 @@ async function getShaka() {
 
 // The player's DOM node and the mini player's dock, for moving the player synchronously.
 let hostEl: HTMLDivElement | null = null;
-let dockEl: HTMLDivElement | null = null;
 
-/**
- * Moves the player into the mini dock right now. The watch page calls this before React removes
- * its DOM: a video that leaves the document even for a moment is paused by the browser.
- */
-export function parkPlayer() {
-  if (hostEl && dockEl && hostEl.parentElement !== dockEl) dockEl.appendChild(hostEl);
+const DOCK =
+  'fixed z-40 bottom-[calc(8px+env(safe-area-inset-bottom))] inset-x-2 md:inset-x-auto md:bottom-4 md:right-4 md:w-[400px] rounded-xl overflow-hidden shadow-2xl bg-raised ring-1 ring-black/20';
+
+function dock(el: HTMLDivElement) {
+  el.removeAttribute('style');
+  el.className = DOCK;
 }
 
-/** Mounted once. Moves its DOM node between the watch page and the mini player, so playback never restarts. */
+/**
+ * Shows the player in the mini dock right now. The watch page calls this as it goes away,
+ * so there's no frame with the player floating where the page used to be.
+ */
+export function parkPlayer() {
+  if (hostEl) dock(hostEl);
+}
+
+/**
+ * The player lives in one element that never moves in the document: moving an iframe (YouTube's
+ * player) reloads it, and moving a video pauses it. It is laid over the watch page's slot, or
+ * shown as the mini player.
+ */
 export function GlobalPlayer() {
   const host = useMemo(() => {
     const d = document.createElement('div');
-    d.className = 'size-full';
+    d.className = 'hidden';
+    document.body.appendChild(d);
     hostEl = d;
     return d;
   }, []);
   const slot = usePlayer((s) => s.slot);
   const now = usePlayer((s) => s.now);
-  const dock = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    dockEl = dock.current;
-  });
+  const theater = useSettings((s) => s.theater);
 
   useLayoutEffect(() => {
-    const target = slot ?? dock.current;
-    if (target && host.parentElement !== target) target.appendChild(host);
-  }, [slot, now, host]);
+    if (!now) {
+      host.removeAttribute('style');
+      host.className = 'hidden';
+      return;
+    }
+    if (!slot) {
+      dock(host);
+      return;
+    }
+    host.className = `z-20 overflow-hidden bg-black ${theater ? '' : 'lg:rounded-xl'}`;
+    let frame = 0;
+    const place = () => {
+      cancelAnimationFrame(frame);
+      const r = slot.getBoundingClientRect();
+      // On phones the slot sticks under the header while scrolling: follow it on screen.
+      // Elsewhere it scrolls with the page, so pin the player to the page instead.
+      const sticky = getComputedStyle(slot.parentElement!).position === 'sticky';
+      Object.assign(host.style, {
+        position: sticky ? 'fixed' : 'absolute',
+        top: `${r.top + (sticky ? 0 : scrollY)}px`,
+        left: `${r.left + (sticky ? 0 : scrollX)}px`,
+        width: `${r.width}px`,
+        height: `${r.height}px`,
+      });
+    };
+    const onScroll = () => {
+      if (host.style.position === 'fixed') frame = requestAnimationFrame(place);
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(slot);
+    ro.observe(document.body);
+    addEventListener('resize', place);
+    addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+      removeEventListener('resize', place);
+      removeEventListener('scroll', onScroll);
+    };
+  }, [slot, now, host, theater]);
 
-  const mini = !slot;
-  return (
-    <>
-      <div
-        ref={dock}
-        className={
-          !now || !mini
-            ? 'hidden'
-            : 'fixed z-40 bottom-[calc(56px+env(safe-area-inset-bottom))] inset-x-2 md:inset-x-auto md:bottom-4 md:right-4 md:w-[400px] rounded-xl overflow-hidden shadow-2xl bg-raised ring-1 ring-black/20'
-        }
-      />
-      {createPortal(now ? <PlayerView key="player" mini={mini} /> : null, host)}
-    </>
-  );
+  return createPortal(now ? <PlayerView key="player" mini={!slot} /> : null, host);
 }
 
 interface Props {
