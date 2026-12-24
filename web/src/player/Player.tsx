@@ -158,6 +158,8 @@ function PlayerView({ mini }: Props) {
   const [embedAt, setEmbedAt] = useState<number>();
   const ytHostRef = useRef<HTMLDivElement>(null);
   const ytRef = useRef<any>(null);
+  // Volume of YouTube's embedded player, read back from it so its own controls stay in step.
+  const [ytVol, setYtVol] = useState({ volume: 1, muted: false });
   const engineRef = useRef<Engine>(engine);
   engineRef.current = engine;
   const ctl = useCallback((): Ctl => {
@@ -463,6 +465,10 @@ function PlayerView({ mini }: Props) {
           events: {
             onReady: (e: any) => {
               e.target.setPlaybackRate?.(useSettings.getState().speed);
+              const st = useSettings.getState();
+              e.target.setVolume?.(Math.round(st.volume * 100));
+              if (st.muted) e.target.mute?.();
+              else e.target.unMute?.();
               e.target.playVideo();
               const d = e.target.getDuration();
               if (d) {
@@ -486,7 +492,13 @@ function PlayerView({ mini }: Props) {
           },
         });
         timer = window.setInterval(() => {
-          if (ytRef.current?.getCurrentTime && ytRef.current.getPlayerState?.() === 1) tickRef.current();
+          const yt = ytRef.current;
+          if (yt?.getCurrentTime && yt.getPlayerState?.() === 1) tickRef.current();
+          if (yt?.getVolume) {
+            const volume = yt.getVolume() / 100;
+            const muted = !!yt.isMuted();
+            setYtVol((o) => (o.volume === volume && o.muted === muted ? o : { volume, muted }));
+          }
         }, 250);
       })
       .catch((e) => logError('embed', e.message));
@@ -593,6 +605,19 @@ function PlayerView({ mini }: Props) {
     else if (v.webkitSetPresentationMode) v.webkitSetPresentationMode('picture-in-picture');
   }, []);
 
+  // Set the embedded player's volume and remember it, like the native player does.
+  const setEmbedVolume = useCallback((volume: number, muted: boolean) => {
+    const yt = ytRef.current;
+    if (!yt?.setVolume) return;
+    // Unmuting at zero volume would still be silent: bring it back to an audible level.
+    if (!muted && volume === 0) volume = 0.5;
+    yt.setVolume(Math.round(volume * 100));
+    if (muted) yt.mute();
+    else yt.unMute();
+    setYtVol({ volume, muted });
+    useSettings.getState().set({ volume, muted });
+  }, []);
+
   // Keyboard shortcuts (watch page only, and not while typing).
   useEffect(() => {
     if (mini) return;
@@ -624,6 +649,15 @@ function PlayerView({ mini }: Props) {
             break;
           case 'ArrowRight':
             jump(5);
+            break;
+          case 'ArrowUp':
+            setEmbedVolume(Math.min(1, ytVol.volume + 0.05), false);
+            break;
+          case 'ArrowDown':
+            setEmbedVolume(Math.max(0, ytVol.volume - 0.05), ytVol.muted);
+            break;
+          case 'm':
+            setEmbedVolume(ytVol.volume, !ytVol.muted);
             break;
           case 'f':
             toggleFullscreen();
@@ -706,7 +740,7 @@ function PlayerView({ mini }: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mini, engine, togglePlay, seekBy, toggleFullscreen, togglePip, poke, pb, settings, ctl]);
+  }, [mini, engine, togglePlay, seekBy, toggleFullscreen, togglePip, poke, pb, settings, ctl, ytVol, setEmbedVolume]);
 
   // Double-tap the sides on touch screens to jump 10 seconds.
   const lastTap = useRef<{ at: number; x: number }>({ at: 0, x: 0 });
@@ -757,7 +791,7 @@ function PlayerView({ mini }: Props) {
         className={
           mini
             ? 'relative w-36 shrink-0 aspect-video bg-black md:w-full group'
-            : `relative size-full bg-black overflow-hidden select-none ${showControls ? '' : 'cursor-none'}`
+            : `group/player relative size-full bg-black overflow-hidden select-none ${showControls ? '' : 'cursor-none'}`
         }
         onMouseMove={mini ? undefined : poke}
         onMouseLeave={() => playing && !menu && setControls(false)}
@@ -807,6 +841,20 @@ function PlayerView({ mini }: Props) {
         />
 
         {engine === 'embed' && <div ref={ytHostRef} className="absolute inset-0 [&>iframe]:size-full" />}
+
+        {/* Volume for YouTube's embedded player, just above its own control bar */}
+        {engine === 'embed' && !mini && !IOS && (
+          <div
+            className={`absolute bottom-14 left-3 rounded-full bg-black/70 pr-3 text-white transition-opacity duration-200 group-hover/player:pointer-events-auto group-hover/player:opacity-100 ${playing ? 'pointer-events-none opacity-0' : 'opacity-100'}`}
+          >
+            <VolumeControl
+              muted={ytVol.muted}
+              volume={ytVol.volume}
+              onMute={() => setEmbedVolume(ytVol.volume, !(ytVol.muted || ytVol.volume === 0))}
+              onVolume={(v) => setEmbedVolume(v, v === 0)}
+            />
+          </div>
+        )}
 
         {engine !== 'embed' && (
           <div className="absolute inset-0" onClick={onSurfaceClick} onDoubleClick={() => !mini && !matchMedia('(pointer: coarse)').matches && toggleFullscreen()} />
@@ -1005,22 +1053,34 @@ function pickDefaultCaption(pb: Playback): string {
 const IOS = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
 function Volume({ video, muted, volume }: { video: React.RefObject<HTMLVideoElement | null>; muted: boolean; volume: number }) {
+  return (
+    <VolumeControl
+      muted={muted}
+      volume={volume}
+      onMute={() => {
+        const v = video.current;
+        if (!v) return;
+        // Unmuting at zero volume would still be silent: bring it back to an audible level.
+        if (v.muted || v.volume === 0) {
+          if (v.volume === 0) v.volume = 0.5;
+          v.muted = false;
+        } else v.muted = true;
+      }}
+      onVolume={(n) => {
+        const v = video.current;
+        if (!v) return;
+        v.volume = n;
+        v.muted = n === 0;
+      }}
+    />
+  );
+}
+
+function VolumeControl({ muted, volume, onMute, onVolume }: { muted: boolean; volume: number; onMute: () => void; onVolume: (v: number) => void }) {
   const t = useT();
   return (
-    <div className="group/vol flex items-center">
-      <button
-        className="icon-btn hover:bg-white/15"
-        onClick={() => {
-          const v = video.current;
-          if (!v) return;
-          // Unmuting at zero volume would still be silent: bring it back to an audible level.
-          if (v.muted || v.volume === 0) {
-            if (v.volume === 0) v.volume = 0.5;
-            v.muted = false;
-          } else v.muted = true;
-        }}
-        aria-label={muted ? t('Unmute') : t('Mute')}
-      >
+    <div className="flex items-center">
+      <button className="icon-btn hover:bg-white/15" onClick={onMute} aria-label={muted ? t('Unmute') : t('Mute')}>
         <Icon name={muted || volume === 0 ? 'mute' : 'volume'} />
       </button>
       <input
@@ -1029,11 +1089,7 @@ function Volume({ video, muted, volume }: { video: React.RefObject<HTMLVideoElem
         max={1}
         step={0.02}
         value={muted ? 0 : volume}
-        onChange={(e) => {
-          if (!video.current) return;
-          video.current.volume = Number(e.target.value);
-          video.current.muted = Number(e.target.value) === 0;
-        }}
+        onChange={(e) => onVolume(Number(e.target.value))}
         className={`jt-range w-16 sm:w-20 ${IOS ? 'hidden' : ''}`}
         aria-label={t('Volume')}
       />
