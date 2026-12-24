@@ -142,7 +142,7 @@ function PlayerView({ mini }: Props) {
   const [duration, setDuration] = useState(0);
   const [buffered, setBuffered] = useState(0);
   const [controls, setControls] = useState(true);
-  const [menu, setMenu] = useState<null | 'main' | 'quality' | 'speed' | 'cc' | 'cc2' | 'audio'>(null);
+  const [menu, setMenu] = useState<null | 'main' | 'quality' | 'speed' | 'subs' | 'cc' | 'cc2' | 'audio'>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [segments, setSegments] = useState<Segment[]>([]);
   const [cues1, setCues1] = useState<Cue[]>([]);
@@ -712,7 +712,7 @@ function PlayerView({ mini }: Props) {
           togglePip();
           break;
         case 'c':
-          settings.set({ captions: useSettings.getState().captions ? '' : pb?.captions[0]?.lang ?? '' });
+          settings.set({ captions: useSettings.getState().captions ? '' : pb ? pickDefaultCaption(pb) : '' });
           break;
         case 'N':
           usePlayer.getState().next(true);
@@ -839,17 +839,30 @@ function PlayerView({ mini }: Props) {
 
         {engine === 'embed' && <div ref={ytHostRef} className="absolute inset-0 [&>iframe]:size-full" />}
 
-        {/* Volume for YouTube's embedded player, just above its own control bar */}
-        {engine === 'embed' && !mini && !IOS && (
+        {/* Subtitles and volume for YouTube's embedded player, just above its own control bar */}
+        {engine === 'embed' && !mini && (
           <div
-            className={`absolute bottom-14 left-3 rounded-full bg-black/70 pr-3 text-white transition-opacity duration-200 group-hover/player:pointer-events-auto group-hover/player:opacity-100 ${playing ? 'pointer-events-none opacity-0' : 'opacity-100'}`}
+            className={`absolute bottom-14 left-3 flex items-center rounded-full bg-black/70 pr-1 text-white transition-opacity duration-200 group-hover/player:pointer-events-auto group-hover/player:opacity-100 ${playing && !menu ? 'pointer-events-none opacity-0' : 'opacity-100'}`}
           >
-            <VolumeControl
-              muted={ytVol.muted}
-              volume={ytVol.volume}
-              onMute={() => setEmbedVolume(ytVol.volume, !(ytVol.muted || ytVol.volume === 0))}
-              onVolume={(v) => setEmbedVolume(v, v === 0)}
-            />
+            {pb && pb.captions.length > 0 && (
+              <button
+                className={`icon-btn hover:bg-white/15 ${settings.captions || settings.captionsSecond ? 'text-white' : 'text-white/60'}`}
+                onClick={() => setMenu(menu === 'subs' ? null : 'subs')}
+                aria-label={t('Subtitles')}
+              >
+                <Icon name="cc" />
+              </button>
+            )}
+            {!IOS && (
+              <div className="pr-2">
+                <VolumeControl
+                  muted={ytVol.muted}
+                  volume={ytVol.volume}
+                  onMute={() => setEmbedVolume(ytVol.volume, !(ytVol.muted || ytVol.volume === 0))}
+                  onVolume={(v) => setEmbedVolume(v, v === 0)}
+                />
+              </div>
+            )}
           </div>
         )}
 
@@ -972,8 +985,8 @@ function PlayerView({ mini }: Props) {
               <div className="flex-1" />
               {pb && pb.captions.length > 0 && (
                 <button
-                  className={`icon-btn hover:bg-white/15 ${settings.captions ? 'text-white' : 'text-white/60'}`}
-                  onClick={() => settings.set({ captions: settings.captions ? '' : pickDefaultCaption(pb) })}
+                  className={`icon-btn hover:bg-white/15 ${settings.captions || settings.captionsSecond ? 'text-white' : 'text-white/60'}`}
+                  onClick={() => setMenu(menu === 'subs' ? null : 'subs')}
                   aria-label={t('Subtitles')}
                 >
                   <Icon name="cc" />
@@ -1094,6 +1107,9 @@ function VolumeControl({ muted, volume, onMute, onVolume }: { muted: boolean; vo
   );
 }
 
+/** Two caption settings name the same language ('th' and 'th-TH' do; '' only matches ''). */
+const sameLang = (a: string, b: string) => (a.split('-')[0] || '') === (b.split('-')[0] || '');
+
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 
 function SettingsMenu({
@@ -1106,7 +1122,7 @@ function SettingsMenu({
   onSpeed,
   onAudio,
 }: {
-  menu: 'main' | 'quality' | 'speed' | 'cc' | 'cc2' | 'audio';
+  menu: 'main' | 'quality' | 'speed' | 'subs' | 'cc' | 'cc2' | 'audio';
   setMenu: (m: any) => void;
   pb?: Playback;
   heights: number[];
@@ -1137,8 +1153,8 @@ function SettingsMenu({
       <span className="text-left">{label}</span>
     </button>
   );
-  const header = (label: string) => (
-    <button className="flex w-full items-center gap-2 border-b border-white/10 px-3 py-2.5 text-sm font-medium hover:bg-white/10" onClick={() => setMenu('main')}>
+  const header = (label: string, back: 'main' | 'subs' = 'main') => (
+    <button className="flex w-full items-center gap-2 border-b border-white/10 px-3 py-2.5 text-sm font-medium hover:bg-white/10" onClick={() => setMenu(back)}>
       <Icon name="back" className="size-5" /> {label}
     </button>
   );
@@ -1152,8 +1168,7 @@ function SettingsMenu({
         <>
           {heights.length > 0 && row('hd', t('Quality'), s.quality === 'auto' ? `${t('Auto')}${currentHeight ? ` (${currentHeight}p)` : ''}` : `${currentHeight ?? s.quality}p`, () => setMenu('quality'))}
           {row('speed', t('Playback speed'), s.speed === 1 ? t('Normal') : `${s.speed}×`, () => setMenu('speed'))}
-          {pb && pb.captions.length > 0 && row('cc', t('Subtitles'), capName(s.captions), () => setMenu('cc'))}
-          {pb && pb.captions.length > 0 && row('translate', t('Second subtitles'), capName(s.captionsSecond), () => setMenu('cc2'))}
+          {pb && pb.captions.length > 0 && row('cc', t('Subtitles'), [s.captions, s.captionsSecond].filter(Boolean).map(capName).join(' + ') || t('Off'), () => setMenu('subs'))}
           {pb && pb.audioLangs.length > 1 && row('audio', t('Audio track'), '', () => setMenu('audio'))}
           <button
             className="flex w-full items-center gap-3 px-4 py-2.5 text-sm hover:bg-white/10"
@@ -1187,23 +1202,45 @@ function SettingsMenu({
           {SPEEDS.map((sp) => option(sp === 1 ? t('Normal') : `${sp}×`, s.speed === sp, () => onSpeed(sp)))}
         </>
       )}
+      {menu === 'subs' && pb && (
+        <>
+          {header(t('Subtitles'))}
+          {(
+            [
+              [t('Off'), '', ''],
+              [langName('th', s.language), 'th', ''],
+              [langName('en', s.language), 'en', ''],
+              [`${langName('th', s.language)} + ${langName('en', s.language)}`, 'th', 'en'],
+              [`${langName('en', s.language)} + ${langName('th', s.language)}`, 'en', 'th'],
+            ] as const
+          ).map(([label, a, b]) =>
+            option(label, sameLang(s.captions, a) && sameLang(s.captionsSecond, b), () => {
+              s.set({ captions: a, captionsSecond: b });
+              setMenu(null);
+            }),
+          )}
+          <div className="my-1 border-t border-white/10" />
+          {row('cc', t('Subtitles'), capName(s.captions), () => setMenu('cc'))}
+          {row('translate', t('Second subtitles'), capName(s.captionsSecond), () => setMenu('cc2'))}
+        </>
+      )}
       {(menu === 'cc' || menu === 'cc2') && pb && (
         <>
-          {header(menu === 'cc' ? t('Subtitles') : t('Second subtitles'))}
+          {header(menu === 'cc' ? t('Subtitles') : t('Second subtitles'), 'subs')}
           {option(t('Off'), !(menu === 'cc' ? s.captions : s.captionsSecond), () => {
             s.set(menu === 'cc' ? { captions: '' } : { captionsSecond: '' });
-            setMenu('main');
+            setMenu('subs');
           })}
           {pb.captions.map((c) =>
             option(c.name, (menu === 'cc' ? s.captions : s.captionsSecond) === c.lang, () => {
               s.set(menu === 'cc' ? { captions: c.lang } : { captionsSecond: c.lang });
-              setMenu('main');
+              setMenu('subs');
             }),
           )}
           {translateOptions(pb.captions).map((l) =>
             option(translated(l), (menu === 'cc' ? s.captions : s.captionsSecond) === l, () => {
               s.set(menu === 'cc' ? { captions: l } : { captionsSecond: l });
-              setMenu('main');
+              setMenu('subs');
             }),
           )}
         </>
