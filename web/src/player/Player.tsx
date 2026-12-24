@@ -158,8 +158,6 @@ function PlayerView({ mini }: Props) {
   const [embedAt, setEmbedAt] = useState<number>();
   const ytHostRef = useRef<HTMLDivElement>(null);
   const ytRef = useRef<any>(null);
-  // Volume of YouTube's embedded player, read back from it so its own controls stay in step.
-  const [ytVol, setYtVol] = useState({ volume: 1, muted: false });
   const engineRef = useRef<Engine>(engine);
   engineRef.current = engine;
   const ctl = useCallback((): Ctl => {
@@ -462,10 +460,6 @@ function PlayerView({ mini }: Props) {
           events: {
             onReady: (e: any) => {
               e.target.setPlaybackRate?.(useSettings.getState().speed);
-              const st = useSettings.getState();
-              e.target.setVolume?.(Math.round(st.volume * 100));
-              if (st.muted) e.target.mute?.();
-              else e.target.unMute?.();
               e.target.playVideo();
               const d = e.target.getDuration();
               if (d) {
@@ -489,13 +483,7 @@ function PlayerView({ mini }: Props) {
           },
         });
         timer = window.setInterval(() => {
-          const yt = ytRef.current;
-          if (yt?.getCurrentTime && yt.getPlayerState?.() === 1) tickRef.current();
-          if (yt?.getVolume) {
-            const volume = yt.getVolume() / 100;
-            const muted = !!yt.isMuted();
-            setYtVol((o) => (o.volume === volume && o.muted === muted ? o : { volume, muted }));
-          }
+          if (ytRef.current?.getCurrentTime && ytRef.current.getPlayerState?.() === 1) tickRef.current();
         }, 250);
       })
       .catch((e) => logError('embed', e.message));
@@ -602,19 +590,6 @@ function PlayerView({ mini }: Props) {
     else if (v.webkitSetPresentationMode) v.webkitSetPresentationMode('picture-in-picture');
   }, []);
 
-  // Set the embedded player's volume and remember it, like the native player does.
-  const setEmbedVolume = useCallback((volume: number, muted: boolean) => {
-    const yt = ytRef.current;
-    if (!yt?.setVolume) return;
-    // Unmuting at zero volume would still be silent: bring it back to an audible level.
-    if (!muted && volume === 0) volume = 0.5;
-    yt.setVolume(Math.round(volume * 100));
-    if (muted) yt.mute();
-    else yt.unMute();
-    setYtVol({ volume, muted });
-    useSettings.getState().set({ volume, muted });
-  }, []);
-
   // Keyboard shortcuts (watch page only, and not while typing).
   useEffect(() => {
     if (mini) return;
@@ -646,15 +621,6 @@ function PlayerView({ mini }: Props) {
             break;
           case 'ArrowRight':
             jump(5);
-            break;
-          case 'ArrowUp':
-            setEmbedVolume(Math.min(1, ytVol.volume + 0.05), false);
-            break;
-          case 'ArrowDown':
-            setEmbedVolume(Math.max(0, ytVol.volume - 0.05), ytVol.muted);
-            break;
-          case 'm':
-            setEmbedVolume(ytVol.volume, !ytVol.muted);
             break;
           case 'f':
             toggleFullscreen();
@@ -737,7 +703,7 @@ function PlayerView({ mini }: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mini, engine, togglePlay, seekBy, toggleFullscreen, togglePip, poke, pb, settings, ctl, ytVol, setEmbedVolume]);
+  }, [mini, engine, togglePlay, seekBy, toggleFullscreen, togglePip, poke, pb, settings, ctl]);
 
   // Double-tap the sides on touch screens to jump 10 seconds.
   const lastTap = useRef<{ at: number; x: number }>({ at: 0, x: 0 });
@@ -839,10 +805,10 @@ function PlayerView({ mini }: Props) {
 
         {engine === 'embed' && <div ref={ytHostRef} className="absolute inset-0 [&>iframe]:size-full" />}
 
-        {/* Subtitles and volume for YouTube's embedded player, just above its own control bar */}
+        {/* Subtitles for YouTube's embedded player, just above its own control bar */}
         {engine === 'embed' && !mini && (
           <div
-            className={`absolute bottom-14 left-3 flex items-center rounded-full bg-black/70 pr-1 text-white transition-opacity duration-200 group-hover/player:pointer-events-auto group-hover/player:opacity-100 ${playing && !menu ? 'pointer-events-none opacity-0' : 'opacity-100'}`}
+            className={`absolute bottom-14 left-3 flex items-center rounded-full bg-black/70 text-white transition-opacity duration-200 group-hover/player:pointer-events-auto group-hover/player:opacity-100 ${playing && !menu ? 'pointer-events-none opacity-0' : 'opacity-100'}`}
           >
             {pb && pb.captions.length > 0 && (
               <button
@@ -852,16 +818,6 @@ function PlayerView({ mini }: Props) {
               >
                 <Icon name="cc" />
               </button>
-            )}
-            {!IOS && (
-              <div className="pr-2">
-                <VolumeControl
-                  muted={ytVol.muted}
-                  volume={ytVol.volume}
-                  onMute={() => setEmbedVolume(ytVol.volume, !(ytVol.muted || ytVol.volume === 0))}
-                  onVolume={(v) => setEmbedVolume(v, v === 0)}
-                />
-              </div>
             )}
           </div>
         )}
