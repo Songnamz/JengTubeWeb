@@ -1001,6 +1001,9 @@ function pickDefaultCaption(pb: Playback): string {
   return want?.lang ?? '';
 }
 
+// iOS fixes the volume to the hardware buttons: a slider there would do nothing.
+const IOS = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
 function Volume({ video, muted, volume }: { video: React.RefObject<HTMLVideoElement | null>; muted: boolean; volume: number }) {
   const t = useT();
   return (
@@ -1008,7 +1011,13 @@ function Volume({ video, muted, volume }: { video: React.RefObject<HTMLVideoElem
       <button
         className="icon-btn hover:bg-white/15"
         onClick={() => {
-          if (video.current) video.current.muted = !video.current.muted;
+          const v = video.current;
+          if (!v) return;
+          // Unmuting at zero volume would still be silent: bring it back to an audible level.
+          if (v.muted || v.volume === 0) {
+            if (v.volume === 0) v.volume = 0.5;
+            v.muted = false;
+          } else v.muted = true;
         }}
         aria-label={muted ? t('Unmute') : t('Mute')}
       >
@@ -1025,7 +1034,7 @@ function Volume({ video, muted, volume }: { video: React.RefObject<HTMLVideoElem
           video.current.volume = Number(e.target.value);
           video.current.muted = Number(e.target.value) === 0;
         }}
-        className="jt-range hidden w-0 transition-all duration-200 group-hover/vol:w-20 md:block"
+        className={`jt-range w-16 sm:w-20 ${IOS ? 'hidden' : ''}`}
         aria-label={t('Volume')}
       />
     </div>
