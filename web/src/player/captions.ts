@@ -34,16 +34,50 @@ export function parseVtt(vtt: string): Cue[] {
 }
 
 const cache = new Map<string, Promise<Cue[]>>();
-export function loadCaptions(id: string, lang: string, auto: boolean): Promise<Cue[]> {
-  const key = `${id}:${lang}:${auto}`;
+export function loadCaptions(id: string, lang: string, auto: boolean, tlang?: string): Promise<Cue[]> {
+  const key = `${id}:${lang}:${auto}:${tlang ?? ''}`;
   if (!cache.has(key)) {
-    const p = fetch(api.captionsUrl(id, lang, auto))
+    const p = fetch(api.captionsUrl(id, lang, auto, tlang))
       .then((r) => (r.ok ? r.text() : Promise.reject(new Error('Captions unavailable'))))
       .then(parseVtt);
     p.catch(() => cache.delete(key));
     cache.set(key, p);
   }
   return cache.get(key)!;
+}
+
+type Track = { lang: string; name: string; auto: boolean };
+const base = (l: string) => l.split('-')[0];
+
+/** Languages YouTube can machine-translate any caption track into, offered when the video lacks them. */
+export const TRANSLATE_LANGS = ['th', 'en', 'zh-Hans', 'ja', 'ko', 'vi', 'fr', 'de', 'es'];
+
+/** The video's own track for a language, if it has one. */
+export function findTrack(tracks: Track[], lang: string): Track | undefined {
+  return tracks.find((c) => c.lang === lang && !c.auto) ?? tracks.find((c) => base(c.lang) === base(lang) && !c.auto) ?? tracks.find((c) => base(c.lang) === base(lang));
+}
+
+/** What to load for a chosen language: the video's own track, or another track translated into it. */
+export function captionSource(tracks: Track[], lang: string): { lang: string; auto: boolean; tlang?: string } | undefined {
+  if (!lang || tracks.length === 0) return undefined;
+  const own = findTrack(tracks, lang);
+  if (own) return { lang: own.lang, auto: own.auto };
+  const from = tracks.find((c) => !c.auto) ?? tracks[0];
+  return { lang: from.lang, auto: from.auto, tlang: lang };
+}
+
+/** Translation languages the video has no track of its own for. */
+export function translateOptions(tracks: Track[]): string[] {
+  return TRANSLATE_LANGS.filter((l) => !tracks.some((c) => base(c.lang) === base(l)));
+}
+
+/** A language's name in the interface language. */
+export function langName(lang: string, ui: string): string {
+  try {
+    return new Intl.DisplayNames([ui], { type: 'language' }).of(lang) ?? lang;
+  } catch {
+    return lang;
+  }
 }
 
 /** Cues showing at time t (binary search; cues are sorted by start). */

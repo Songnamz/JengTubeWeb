@@ -165,15 +165,93 @@ export async function captions(id: string, lang: string, auto: boolean, tlang?: 
   const track =
     st.captions.find((c) => c.lang === lang && c.auto === auto) ?? st.captions.find((c) => c.lang === lang) ?? st.captions[0];
   if (!track) throw new HttpError(404, 'No captions');
-  const u = new URL(track.url);
-  u.searchParams.set('fmt', 'srv3');
-  if (tlang) u.searchParams.set('tlang', tlang);
-  const r = await fetch(u, { headers: { 'User-Agent': UA } });
+  const get = async (tl?: string) => {
+    const u = new URL(track.url);
+    u.searchParams.set('fmt', 'srv3');
+    if (tl) u.searchParams.set('tlang', tl);
+    const r = await fetch(u, { headers: { 'User-Agent': UA } });
+    if (!r.ok) throw new HttpError(r.status === 429 ? 503 : 502, 'Captions unavailable');
+    const body = await r.text();
+    if (body.startsWith('WEBVTT')) return body;
+    if (!body.includes('<timedtext')) throw new HttpError(502, 'Captions unavailable');
+    return srv3ToVtt(body);
+  };
+  if (!tlang) return get();
+  try {
+    return await get(tlang);
+  } catch {
+    // YouTube often refuses translations to a server (429): translate the track here instead.
+    return translateVtt(await get(), tlang);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Caption translation through Google Translate, when YouTube's own is refused.
+// ---------------------------------------------------------------------------
+
+const GT_LANG: Record<string, string> = { 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW' };
+
+async function gtranslate(text: string, tl: string): Promise<string> {
+  const r = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(GT_LANG[tl] ?? tl)}&dt=t`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8', 'User-Agent': UA },
+    body: new URLSearchParams({ q: text }),
+  });
   if (!r.ok) throw new HttpError(r.status === 429 ? 503 : 502, 'Captions unavailable');
-  const body = await r.text();
-  if (body.startsWith('WEBVTT')) return body;
-  if (!body.includes('<timedtext')) throw new HttpError(502, 'Captions unavailable');
-  return srv3ToVtt(body);
+  const data = (await r.json()) as any;
+  return (data?.[0] ?? []).map((s: any) => s?.[0] ?? '').join('');
+}
+
+/** Run tasks a few at a time. */
+async function pool<T>(tasks: (() => Promise<T>)[], n: number): Promise<T[]> {
+  const out: T[] = new Array(tasks.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(n, tasks.length) }, async () => {
+      while (next < tasks.length) {
+        const i = next++;
+        out[i] = await tasks[i]();
+      }
+    }),
+  );
+  return out;
+}
+
+/** Translate a WebVTT document's cue text, keeping its timing. Lines go in batches, one per line. */
+export async function translateVtt(vtt: string, tl: string): Promise<string> {
+  const blocks = vtt.replace(/\r/g, '').split(/\n\n+/);
+  const cues: { head: string; text: string }[] = [];
+  for (const b of blocks) {
+    const lines = b.split('\n');
+    const i = lines.findIndex((l) => l.includes('-->'));
+    if (i < 0) continue;
+    const text = lines.slice(i + 1).join(' ').replace(/\s+/g, ' ').trim();
+    if (text) cues.push({ head: lines[i], text });
+  }
+  const batches: number[][] = [];
+  let cur: number[] = [];
+  let len = 0;
+  cues.forEach((c, i) => {
+    if (cur.length && len + c.text.length > 3000) {
+      batches.push(cur);
+      cur = [];
+      len = 0;
+    }
+    cur.push(i);
+    len += c.text.length + 1;
+  });
+  if (cur.length) batches.push(cur);
+  const done = await pool(
+    batches.map((b) => async () => {
+      const parts = (await gtranslate(b.map((i) => cues[i].text).join('\n'), tl)).split('\n').map((x) => x.trim());
+      if (parts.length === b.length) return parts;
+      // The batch lost its line breaks: translate its lines one by one.
+      return pool(b.map((i) => () => gtranslate(cues[i].text, tl)), 4);
+    }),
+    4,
+  );
+  const text = done.flat();
+  return 'WEBVTT\n\n' + cues.map((c, i) => `${c.head}\n${text[i] || c.text}`).join('\n\n') + '\n';
 }
 
 const unescapeXml = (s: string) =>

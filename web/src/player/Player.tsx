@@ -6,7 +6,7 @@ import { api } from '../lib/api';
 import type { Chapter, Playback } from '../lib/types';
 import { toast, useSettings } from '../lib/store';
 import { segments as loadSegments, SEGMENT_NAMES, type Segment } from '../lib/sponsorblock';
-import { activeCues, loadCaptions, type Cue } from './captions';
+import { activeCues, captionSource, findTrack, langName, loadCaptions, translateOptions, type Cue } from './captions';
 import { Icon } from '../components/Icons';
 import { clock, watchUrl } from '../lib/format';
 import { tr, useT } from '../lib/i18n';
@@ -312,16 +312,13 @@ function PlayerView({ mini }: Props) {
   // Captions: one or two languages, drawn by the page (so both show at once).
   useEffect(() => {
     if (!pb) return;
-    const pick = (lang: string) => {
-      if (!lang) return undefined;
-      return pb.captions.find((c) => c.lang === lang && !c.auto) ?? pb.captions.find((c) => c.lang.split('-')[0] === lang.split('-')[0] && !c.auto) ?? pb.captions.find((c) => c.lang.split('-')[0] === lang.split('-')[0]);
-    };
-    const a = pick(settings.captions);
-    const b = pick(settings.captionsSecond);
+    // A language the video lacks is machine-translated by YouTube from one of its tracks.
+    const a = captionSource(pb.captions, settings.captions);
+    const b = captionSource(pb.captions, settings.captionsSecond);
     setCues1([]);
     setCues2([]);
-    if (a) loadCaptions(now.id, a.lang, a.auto).then(setCues1).catch(() => toast(tr('Captions unavailable')));
-    if (b && b !== a) loadCaptions(now.id, b.lang, b.auto).then(setCues2).catch(() => {});
+    if (a) loadCaptions(now.id, a.lang, a.auto, a.tlang).then(setCues1).catch(() => toast(tr('Captions unavailable')));
+    if (b && JSON.stringify(b) !== JSON.stringify(a)) loadCaptions(now.id, b.lang, b.auto, b.tlang).then(setCues2).catch(() => {});
   }, [pb, settings.captions, settings.captionsSecond, now.id]);
 
   // YouTube cut the stream off (it does for some videos): get other streams once, then
@@ -1121,10 +1118,10 @@ function SettingsMenu({
   const t = useT();
   const s = useSettings();
   const loop = usePlayer((p) => p.loop);
+  const translated = (lang: string) => `${langName(lang, s.language)} (${t('auto-translated')})`;
   const capName = (lang: string) => {
     if (!lang) return t('Off');
-    const c = pb?.captions.find((x) => x.lang === lang) ?? pb?.captions.find((x) => x.lang.split('-')[0] === lang.split('-')[0]);
-    return c?.name ?? lang;
+    return (pb && findTrack(pb.captions, lang)?.name) ?? translated(lang);
   };
   const row = (icon: string, label: string, value: string, onClick: () => void) => (
     <button className="flex w-full items-center gap-3 px-4 py-2.5 text-sm hover:bg-white/10" onClick={onClick}>
@@ -1156,7 +1153,7 @@ function SettingsMenu({
           {heights.length > 0 && row('hd', t('Quality'), s.quality === 'auto' ? `${t('Auto')}${currentHeight ? ` (${currentHeight}p)` : ''}` : `${currentHeight ?? s.quality}p`, () => setMenu('quality'))}
           {row('speed', t('Playback speed'), s.speed === 1 ? t('Normal') : `${s.speed}×`, () => setMenu('speed'))}
           {pb && pb.captions.length > 0 && row('cc', t('Subtitles'), capName(s.captions), () => setMenu('cc'))}
-          {pb && pb.captions.length > 1 && row('translate', t('Second subtitles'), capName(s.captionsSecond), () => setMenu('cc2'))}
+          {pb && pb.captions.length > 0 && row('translate', t('Second subtitles'), capName(s.captionsSecond), () => setMenu('cc2'))}
           {pb && pb.audioLangs.length > 1 && row('audio', t('Audio track'), '', () => setMenu('audio'))}
           <button
             className="flex w-full items-center gap-3 px-4 py-2.5 text-sm hover:bg-white/10"
@@ -1200,6 +1197,12 @@ function SettingsMenu({
           {pb.captions.map((c) =>
             option(c.name, (menu === 'cc' ? s.captions : s.captionsSecond) === c.lang, () => {
               s.set(menu === 'cc' ? { captions: c.lang } : { captionsSecond: c.lang });
+              setMenu('main');
+            }),
+          )}
+          {translateOptions(pb.captions).map((l) =>
+            option(translated(l), (menu === 'cc' ? s.captions : s.captionsSecond) === l, () => {
+              s.set(menu === 'cc' ? { captions: l } : { captionsSecond: l });
               setMenu('main');
             }),
           )}

@@ -60,7 +60,8 @@ export const api = {
   morePlaylist: (token: string) => req<Page<VideoItem>>(`/v1/playlist-more/${token}`),
   moreMix: (id: string, v: string) => req<{ items: VideoItem[] }>(`/v1/mix-more/${enc(id)}?v=${v}`),
   resolve: (url: string) => req<{ kind: 'video' | 'channel' | 'playlist'; id: string; playlistId?: string; t?: number }>(`/v1/resolve?url=${enc(url)}`),
-  captionsUrl: (id: string, lang: string, auto: boolean) => `/v1/captions/${id}?lang=${enc(lang)}${auto ? '&auto=1' : ''}`,
+  captionsUrl: (id: string, lang: string, auto: boolean, tlang?: string) =>
+    `/v1/captions/${id}?lang=${enc(lang)}${auto ? '&auto=1' : ''}${tlang ? `&tlang=${enc(tlang)}` : ''}`,
 };
 
 export type { Item };
